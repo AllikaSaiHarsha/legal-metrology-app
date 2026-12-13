@@ -10,4 +10,6 @@ Download a route with connectivity. Its stop list stays available offline. Direc
 
 For a demo build, set `EXPO_PUBLIC_ROUNDS_DEMO=1` and point the build at the separate demo web instance. Use the sample workspace sign-in. Never configure that build against production.
 
-Run `npm run typecheck` and `npx expo-doctor`. Run the Maestro flow after signing into an isolated development build.
+Run `npm run typecheck` and `npx expo-doctor`. Open a saved report in the browser and sign in with the same officer account if its web session has expired.
+
+Run `npm test` to verify receipt replay and result labels. Run the Maestro flow after signing into an isolated development build.

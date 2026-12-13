@@ -26,3 +26,5 @@ jobs:
         run: npm run typecheck
       - name: Run mobile tests
         run: npm test
+      - name: Expo project health
+        run: npx --yes expo-doctor

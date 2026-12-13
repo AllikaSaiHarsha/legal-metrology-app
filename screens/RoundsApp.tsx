@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, AppState, BackHandler, Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Feather } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
 import * as Crypto from "expo-crypto";
@@ -13,8 +13,10 @@ import { File } from "expo-file-system";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import scanTick from "../assets/scan-tick.wav";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useFonts, Inter_400Regular, Inter_600SemiBold } from "@expo-google-fonts/inter";
-import { BarlowSemiCondensed_600SemiBold } from "@expo-google-fonts/barlow-semi-condensed";
+import { useFonts } from "expo-font";
+import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
+import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
+import { BarlowSemiCondensed_600SemiBold } from "@expo-google-fonts/barlow-semi-condensed/600SemiBold";
 import { accessHeaders, api, Dashboard, Declaration, demoEnabled, demoLogin, evidenceUrl, FieldRoute, login, logout, Officer, Outcome, RecordDetail, restore, Stop, Summary } from "../services/rounds-api";
 import { cacheRoutes, capture, deletePhoto, discardDraft, Draft, drafts, flush, readPhoto, readRoutes, saveDraft } from "../services/rounds-outbox";
 import { declarationLabels as marks, queueLabel } from "../services/rounds-labels";
@@ -45,7 +47,7 @@ function Copy({children}: {children:React.ReactNode}) {return <Text style={style
 function Badge({text,color=c.action}: {text:string;color?:string}) { return <Text style={[styles.badge,{color}]}>{text}</Text>; }
 function showError(err: unknown) { return err instanceof Error ? err.message : "Something went wrong. Try again."; }
 
-function Scorecard({record,onChange,onRetake}: {record:RecordDetail;onChange:(id:string)=>Promise<void>;onRetake:(id:string)=>void}) {
+function Scorecard({record,editable,onChange,onRetake}: {record:RecordDetail;editable:boolean;onChange:(id:string)=>Promise<void>;onRetake:(id:string)=>void}) {
  const [active,setActive]=useState(0);
  const [selected,setSelected]=useState<Declaration>();
  const [reading,setReading]=useState("");
@@ -72,29 +74,40 @@ function Scorecard({record,onChange,onRetake}: {record:RecordDetail;onChange:(id
  return <Panel><Heading>{record.product.name || "Package inspection"}</Heading><Copy>{record.product.manufacturer || "Manufacturer unavailable"}</Copy>
   <Badge text={busy?"Analysis pending":record.analysisState==="failed"?"Photo needs attention":record.status==="completed"?"Reviewed":"Inspection received"}/>
   {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+  {!record.panels.length&&!busy&&(record.legacyImage
+   ? <Image accessibilityLabel="Historical package photo" source={{uri:evidenceUrl(record.legacyImage),headers:accessHeaders()}}
+      onError={()=>setError("Historical package photo is unavailable.")} style={{height:280,width:"100%"}} resizeMode="contain"/>
+   : <Copy>Package evidence is unavailable.</Copy>)}
   {panel?.url&&<View style={styles.viewer} onLayout={e=>setLayout(e.nativeEvent.layout)}>
    <View style={{width,height,transform:[{scale:zoom?1.6:1}]}}><Image accessibilityLabel={panel.label} source={{uri:evidenceUrl(panel.url),headers:accessHeaders()}} style={{width,height}} resizeMode="contain"/>
    {highlight&&shown.map(o=><View key={o.id} pointerEvents="none" style={{position:"absolute",borderWidth:2,borderColor:selected?.observations.some(obs=>obs.id===o.id)?c.amber:c.action,
      left:width*o.box!.x/1000,top:height*o.box!.y/1000,width:width*o.box!.width/1000,height:height*o.box!.height/1000}}/>)}</View></View>}
   <View style={styles.row}>{record.panels.map((p,i)=><Button key={p.id} accent={i===active} label={p.label} onPress={()=>{setActive(i);setZoom(false);}}/>)}</View>
   {panel?.url&&<View style={styles.row}><Button label={zoom?"Fit photo":"Zoom photo"} onPress={()=>setZoom(!zoom)}/><Button label={highlight?"Hide boxes":"Show boxes"} onPress={()=>setHighlight(!highlight)}/></View>}
-  {panel&&!busy&&<Button label="Replace photo" icon="camera" onPress={()=>onRetake(panel.id)}/>}
-  {panel?.state==="failed"&&<Button label="Retry photo" disabled={saving||busy} onPress={()=>mutate("retry",{panelIds:[panel.id]})}/>}
+  {editable&&panel&&!busy&&<Button label="Replace photo" icon="camera" onPress={()=>onRetake(panel.id)}/>}
+  {editable&&panel?.state==="failed"&&<Button label="Retry photo" disabled={saving||busy} onPress={()=>mutate("retry",{panelIds:[panel.id]})}/>}
   {assessment&&<><Label>Rule 6 scorecard</Label><Copy>{assessment.score===null?"Score unavailable":assessment.score+"%"+(assessment.provisional?" · provisional":"")}</Copy>
    <View style={styles.row}>{Object.entries(assessment.counts).map(([key,count])=><Badge key={key} text={count+" "+marks[key as Outcome]} color={key==="failed"?c.red:key==="needs_review"?c.warning:c.action}/>)}</View>
    {assessment.fields.map(f=><Pressable accessibilityRole="button" accessibilityState={{selected:selected?.id===f.id}} key={f.id} style={[styles.line,selected?.id===f.id&&styles.selected]} onPress={()=>{
      setSelected(f);setReading(f.value||"");setReason("");setOutcome(f.outcome==="needs_review"?"passed":f.outcome);
      const index=record.panels.findIndex(p=>f.observations.some(o=>o.panelId===p.id&&o.box));if(index>=0)setActive(index);
    }}><View style={styles.grow}><Label>{f.label}</Label><Copy>{f.value||f.reason}</Copy></View><Badge text={marks[f.outcome]} color={f.outcome==="failed"?c.red:f.outcome==="needs_review"?c.warning:c.action}/></Pressable>)}
-   {selected&&<View style={styles.section}><Label>Review {selected.label}</Label><View style={styles.row}>{(Object.keys(marks) as Outcome[]).map(value=><Button key={value} label={marks[value]} accent={outcome===value} onPress={()=>setOutcome(value)}/>)}</View>
+   {!editable&&selected&&<View style={styles.section}>
+    <Label>Evidence for {selected.label}</Label>
+    {selected.observations.map(obs=><Button key={obs.id} label={obs.text||"Package photo"} onPress={()=>{
+     const index=record.panels.findIndex(p=>p.id===obs.panelId);if(index>=0)setActive(index);
+    }}/>)}
+    {!selected.observations.length&&<Copy>{selected.reason}</Copy>}
+   </View>}
+   {editable&&selected&&<View style={styles.section}><Label>Review {selected.label}</Label><View style={styles.row}>{(Object.keys(marks) as Outcome[]).map(value=><Button key={value} label={marks[value]} accent={outcome===value} onPress={()=>setOutcome(value)}/>)}</View>
     {selected.observations.map(obs=><Button key={obs.id} label={obs.text} onPress={()=>{setReading(obs.text);const index=record.panels.findIndex(p=>p.id===obs.panelId);if(index>=0)setActive(index);}}/>)}
     <TextInput style={styles.input} accessibilityLabel="Reviewed value" placeholder="Reviewed value" value={reading} onChangeText={setReading}/>
     <TextInput style={styles.input} accessibilityLabel="Review reason" placeholder="Reason" value={reason} onChangeText={setReason}/>
     <Button accent disabled={busy||saving||!reason.trim()} label="Save review" onPress={()=>mutate("reviews",{revision:record.revision,field:selected.id,outcome,reason,value:reading||undefined,
       observationId:selected.observations.find(o=>o.text===reading&&o.panelId===panel?.id)?.id})}/></View>}
-   <Button accent label="Save inspection" disabled={busy||saving} onPress={()=>mutate("reviews",{revision:record.revision,finalize:true})}/>
-   <Button label="Open web report" icon="file-text" onPress={()=>{void Linking.openURL(evidenceUrl("/inspection/"+record.id));}}/>
+   {editable&&<Button accent label="Save inspection" disabled={busy||saving} onPress={()=>mutate("reviews",{revision:record.revision,finalize:true})}/>}
   </>}
+  <Button label="Open web report" icon="file-text" onPress={()=>{void Linking.openURL(evidenceUrl("/inspection/"+record.id)).catch(err=>setError(showError(err)));}}/>
  </Panel>;
 }
 
@@ -290,7 +303,7 @@ export default function RoundsApp() {
    <Panel><Heading>Inspection overview</Heading><View style={styles.row}>{[["Inspections",data?.total],["Reviewed compliance",data?.complianceRate==null?null:data.complianceRate+"%"],["Open violations",data?.openFlags],["Pending review",data?.pending]].map(([label,value])=><View style={styles.stat} key={label}><Heading>{value??"—"}</Heading><Copy>{label}</Copy></View>)}</View></Panel>
    <Panel><Heading>Synchronization</Heading><Copy>{draftsWaiting.length} on this device{lastSync?" · "+lastSync:""}</Copy><Button label="Sync now" icon="refresh-cw" onPress={()=>sync(true)}/></Panel>
    <Panel><Heading>Recent inspections</Heading>{data?.recent.length?data.recent.map(item=><Button label={item.product||"Package inspection"} key={item.id} onPress={()=>{nav("History");void loadRecord(item.id);}}/>):<Copy>No inspections to show.</Copy>}</Panel></>}
-  {screen==="Scan"&&(record?<><Scorecard record={record} onChange={loadRecord} onRetake={panelId=>retake(record.id,panelId)}/><Button label="New scan" onPress={()=>openScanner()}/></>:
+  {screen==="Scan"&&(record?<><Scorecard record={record} editable={user.role==="admin"||record.ownerId===user.id} onChange={loadRecord} onRetake={panelId=>retake(record.id,panelId)}/><Button label="New scan" onPress={()=>openScanner()}/></>:
    <><View style={styles.hero}><Heading><Text style={styles.onGreen}>Scan a package</Text></Heading><Text style={styles.onGreen}>{draft.replacement?"Replacement evidence":draft.location||"Standalone inspection"}</Text></View>
     <Panel>{preview?<View style={styles.viewer}><Image accessibilityLabel="Captured panel" source={{uri:preview}} style={{width:"100%",height:"100%"}} resizeMode="contain"/></View>:<View style={styles.reticle}><Feather name="maximize" size={58} color={c.amber}/><Text style={styles.onGreen}>Fit the whole label in the frame</Text></View>}
     <View style={styles.row}><Button label="Camera" icon="camera" accent disabled={busy||draft.state!=="draft"} onPress={()=>pick(true)}/><Button label="Gallery" icon="image" disabled={busy||draft.state!=="draft"} onPress={()=>pick(false)}/></View>
@@ -311,7 +324,7 @@ export default function RoundsApp() {
     {!activeStop.visit?.completedAt&&<Button accent label="Scan at this stop" icon="camera" onPress={()=>openScanner(activeStop)}/>}
     {activeStop.visit?.inspections.map(item=><Button key={item.id} label={(item.product.name||"Inspection")+" · "+item.analysisState} onPress={()=>{nav("History");void loadRecord(item.id);}}/>)}
     {activeStop.visit&&!activeStop.visit.completedAt&&<Button label="Complete visit" disabled={!online} onPress={()=>complete(activeStop)}/>}</Panel>}</>}
-  {screen==="History"&&(record?<><Button label="Back to history" icon="arrow-left" onPress={()=>setRecord(undefined)}/><Scorecard record={record} onChange={loadRecord} onRetake={panelId=>retake(record.id,panelId)}/></>:
+  {screen==="History"&&(record?<><Button label="Back to history" icon="arrow-left" onPress={()=>setRecord(undefined)}/><Scorecard record={record} editable={user.role==="admin"||record.ownerId===user.id} onChange={loadRecord} onRetake={panelId=>retake(record.id,panelId)}/></>:
    <><Heading>Past scans</Heading><TextInput style={styles.input} accessibilityLabel="Search scans" placeholder="Search inspections" value={query} onChangeText={value=>{setQuery(value);setPage(1);}}/>
    <View style={styles.row}>{[["All",""],["Reviewed","completed"],["In progress","in-progress"]].map(([label,value])=><Button key={label} label={label} accent={filter===value} onPress={()=>{setFilter(value);setPage(1);}}/>)}</View>
    {draftsWaiting.length>0&&<Panel><Label>On this device</Label>{draftsWaiting.map(item=><View key={item.operationId} style={styles.line}><View style={styles.grow}><Label>{queueLabel(item.state)}</Label><Copy>{item.location||item.createdAt.slice(0,10)} · {item.panels.length} photos</Copy></View>

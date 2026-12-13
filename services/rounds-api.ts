@@ -12,9 +12,10 @@ export type Observation = { id: string; panelId: string; text: string; box: Box 
 export type Declaration = { id: string; label: string; reason: string; value: string | null; outcome: Outcome; observations: Observation[] };
 export type Assessment = { score: number | null; version: string; provisional: boolean; fields: Declaration[]; counts: Record<Outcome, number> };
 export type RecordDetail = {
- id: string; revision: number; inspector: string; date: string; location: string; status: string; analysisState: string;
+ id: string; ownerId: string | null; revision: number; inspector: string; date: string; location: string; status: string; analysisState: string;
  product: {name: string; manufacturer: string; mrp: number | null; netQuantity: string};
  assessment: Assessment | null;
+ legacyImage?: string | null;
  panels: { id: string; label: string; url: string | null; state: string; result?: {width?: number; height?: number} }[];
 };
 export type Summary = { id: string; date: string; status: string; product: { name: string }; analysisState: string; complianceScore: number | null };
