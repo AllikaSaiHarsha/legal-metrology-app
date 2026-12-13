@@ -7,7 +7,6 @@ import * as Haptics from "expo-haptics";
 import * as Crypto from "expo-crypto";
 import * as Network from "expo-network";
 import * as Updates from "expo-updates";
-import { Asset, requestPermissionsAsync as requestGallerySave } from "expo-media-library";
 import { createAudioPlayer } from "expo-audio";
 import { File } from "expo-file-system";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
@@ -227,10 +226,18 @@ export default function RoundsApp() {
     player.play();
     setTimeout(()=>player.remove(),400);
    }
-   let galleryGranted=false;
-   if(preferences.saveToGallery&&Platform.OS!=="web"){
-    galleryGranted=(await requestGallerySave(true)).granted;
-    if(!galleryGranted)setError("Gallery permission is off. The encrypted inspection can still be saved.");
+   let copyToGallery: ((uri: string) => Promise<void>) | undefined;
+   if (preferences.saveToGallery && Platform.OS !== "web") {
+    try {
+     const gallery = await import("expo-media-library");
+     if ((await gallery.requestPermissionsAsync(true)).granted) {
+      copyToGallery = async uri => { await gallery.Asset.create(uri); };
+     } else {
+      setError("Gallery permission is off. The encrypted inspection can still be saved.");
+     }
+    } catch {
+     setError("Saving a gallery copy is unavailable. The encrypted inspection can still be saved.");
+    }
    }
    const source=targetedDraft??draft;
    let current={...source,panels:[...source.panels]};
@@ -240,7 +247,7 @@ export default function RoundsApp() {
     const next=await capture(user,current,prepared.uri,"image/jpeg",old?.label||sides[current.panels.length]||"Detail");
     if(old){const replacement=next.panels.at(-1)!;next.panels=current.panels.map(p=>p.id===old.id?replacement:p);await saveDraft(user,next);await deletePhoto(user,current,old.id);}
     current=next;
-    if(galleryGranted)await Asset.create(prepared.uri).catch(()=>setError("The photo was saved to the inspection. The gallery copy could not be created."));
+    if(copyToGallery)await copyToGallery(prepared.uri).catch(()=>setError("The photo was saved to the inspection. The gallery copy could not be created."));
     if(Platform.OS!=="web" && prepared.uri!==item.uri){const temp=new File(prepared.uri);if(temp.exists)temp.delete();}
     setPreviewId((old?next.panels.find(p=>p.label===old.label):next.panels.at(-1))?.id);
    }
