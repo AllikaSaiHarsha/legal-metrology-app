@@ -71,6 +71,7 @@ import {
   readRoutes,
   saveDraft,
 } from "../services/rounds-outbox";
+import { previewOwner } from "../services/local-preview";
 import { registerSync } from "../services/rounds-background";
 const sides = ["Front", "Back", "Side", "Nutrition", "Top", "Base", "Detail"];
 const defaults: Preferences = { haptics: true, sounds: false, saveToGallery: false };
@@ -302,6 +303,12 @@ export default function RoundsApp() {
         if (!cancelled) setPreferences(value ? { ...defaults, ...JSON.parse(value) } : defaults);
       })
       .catch(() => undefined);
+    if (user === previewOwner) {
+      setOnline(false);
+      return () => {
+        cancelled = true;
+      };
+    }
     void registerSync().catch(() => undefined);
     let live = true,
       notified = false;
@@ -402,7 +409,7 @@ export default function RoundsApp() {
     setBusy(true);
     setError("");
     try {
-      const person = demo ? await demoLogin() : await login(email.trim(), pass);
+      const person = demo ? (previewOwner ?? (await demoLogin())) : await login(email.trim(), pass);
       feedback(preferences.haptics, "success");
       setUser(person);
       setPass("");
@@ -730,6 +737,7 @@ export default function RoundsApp() {
                 />
               }
             >
+              {user === previewOwner && <Pill text="Offline preview - local photos only" tone="pending" />}
               {demoEnabled && <Pill text="Demonstration workspace" tone="pending" />}
               {!!error && <Notice text={error} close={() => setError("")} />}
               <Reveal key={pageKey}>

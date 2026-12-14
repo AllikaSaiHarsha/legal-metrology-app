@@ -21,6 +21,7 @@ import {
   showError,
   useFeedback,
 } from "./Kit";
+import { previewOwner } from "../../services/local-preview";
 import { Viewer, RecordViewer } from "./Evidence";
 import { inspectionStatus } from "./Overview";
 
@@ -340,7 +341,9 @@ export function Scanner({
           <Pill text={queueLabel(draft.state)} tone="pending" />
           <Text style={s.body}>
             {!online
-              ? "This inspection is saved. It will sync when you reconnect."
+              ? user === previewOwner
+                ? "Saved on this device. Open History to see your photos."
+                : "This inspection is saved. It will sync when you reconnect."
               : draft.error
                 ? showError(new Error(draft.error))
                 : "Analysis starts after your photos are received."}

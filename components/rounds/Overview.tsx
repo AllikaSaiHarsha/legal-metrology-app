@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Dashboard, Officer, Summary, demoEnabled } from "../../services/rounds-api";
+import { previewOwner } from "../../services/local-preview";
 import { Draft } from "../../services/rounds-outbox";
 import {
   Action,
@@ -80,7 +81,11 @@ export function Login({
               >
                 LegalMetrics
               </Text>
-              <Text style={s.body}>Sign in to your inspection workspace.</Text>
+              <Text style={s.body}>
+                {previewOwner
+                  ? "Use offline preview anywhere. Sign-in needs the USB test server."
+                  : "Sign in to your inspection workspace."}
+              </Text>
             </View>
           </View>
           <Card style={{ padding: 20, gap: 16 }}>
@@ -131,8 +136,13 @@ export function Login({
               icon="arrow-right"
             />
           </Card>
-          {demoEnabled && (
-            <Action label="Open sample workspace" onPress={() => signIn(true)} disabled={busy} tone="soft" />
+          {(previewOwner || demoEnabled) && (
+            <Action
+              label={previewOwner ? "Open offline preview" : "Open sample workspace"}
+              onPress={() => signIn(true)}
+              disabled={busy}
+              tone="soft"
+            />
           )}
           <View style={[s.row, s.center, { gap: 7 }]}>
             <Icon name="lock" size={14} color={c.muted} />
@@ -310,7 +320,9 @@ export function Home({
             <Text style={[s.caption, { color: "#D1E8DD", fontSize: 14, lineHeight: 20 }]}>
               {online
                 ? "Check all nine declarations from the label."
-                : "Save photos now. Analysis starts when you reconnect."}
+                : user === previewOwner
+                  ? "Capture photos and review them on this device."
+                  : "Save photos now. Analysis starts when you reconnect."}
             </Text>
           </View>
           {!tight && <Parcel />}
@@ -451,7 +463,9 @@ export function SyncInfo({ online, waiting, lastSync, sync, syncing, history }: 
               ? "Last sync at " + lastSync
               : online
                 ? "Connected to the network"
-                : "Saved packages will sync after reconnecting."}
+                : previewOwner
+                  ? "Open History to review photos on this device."
+                  : "Saved packages will sync after reconnecting."}
           </Text>
         </View>
       </View>
