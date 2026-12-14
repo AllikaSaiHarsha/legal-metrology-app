@@ -1,5 +1,7 @@
 # LegalMetrics Rounds for field officers
 
+[Preview the mobile screens and review the controls](mobile-ui.md).
+
 Set `EXPO_PUBLIC_WEB_API_URL` to the Next.js origin in the environment. A physical device needs reachable web and evidence endpoints. Android emulator localhost access can use `adb reverse` for each local service port or a configured test hostname. The mobile app uses the same officer account as web.
 
 Install using `npm ci`. Start Metro with `npx expo start`. For camera, SQLite, SecureStore and background synchronization, use an Expo SDK 57 development build on the device. The EAS profiles and channels are unchanged. The native runtime version changes with the app version.
