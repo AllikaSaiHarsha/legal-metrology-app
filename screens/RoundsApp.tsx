@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, BackHandler, Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
@@ -44,7 +44,12 @@ function Heading({children}: {children:React.ReactNode}) { return <Text accessib
 function Panel({children}: {children:React.ReactNode}) { return <View style={styles.panel}>{children}</View>; }
 function Copy({children}: {children:React.ReactNode}) {return <Text style={styles.copy}>{children}</Text>;}
 function Badge({text,color=c.action}: {text:string;color?:string}) { return <Text style={[styles.badge,{color}]}>{text}</Text>; }
-function showError(err: unknown) { return err instanceof Error ? err.message : "Something went wrong. Try again."; }
+function showError(err: unknown) {
+ if (!(err instanceof Error)) return "Something went wrong. Try again.";
+ if (/fetch failed|network request failed|failed to fetch|ConnectException/i.test(err.message))
+  return "Cannot reach the server. Check your connection and try again.";
+ return err.message;
+}
 
 function Scorecard({record,editable,onChange,onRetake}: {record:RecordDetail;editable:boolean;onChange:(id:string)=>Promise<void>;onRetake:(id:string)=>void}) {
  const [active,setActive]=useState(0);
@@ -120,7 +125,9 @@ export default function RoundsApp() {
  const [pass,setPass]=useState("");
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
- const [online,setOnline]=useState(true);
+ const [online,setOnline]=useState(false);
+ const historyRequest=useRef(0);
+ const dashboardRequest=useRef(0);
  const [preferences,setPreferences]=useState(defaults);
  const [data,setData]=useState<Dashboard>();
  const [history,setHistory]=useState<Summary[]>([]);
@@ -162,23 +169,43 @@ export default function RoundsApp() {
  const reloadQueue=useCallback(async()=>{if(user)setQueue(await drafts(user));},[user]);
  const sync=useCallback(async(manual=false)=>{
   if(!user) return;
-  try { await reloadQueue();await flush(user,manual);await reloadQueue();setLastSync(new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})); }
-  catch(err){setError(showError(err));}
- },[user,reloadQueue]);
+  try {
+   await reloadQueue();
+   if(!online)return;
+   await flush(user,manual);
+   const saved=await drafts(user);
+   setQueue(saved);
+   if(!saved.some(item=>["uploading","blocked","saved"].includes(item.state)))
+    setLastSync(new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}));
+  } catch(err){setError(showError(err));}
+ },[user,reloadQueue,online]);
  const loadDashboard=useCallback(async()=>{
-  if(!user)return;
-  try{setData(await api<Dashboard>("/dashboard"));}catch(err){if(online)setError(showError(err));}
+  const request=++dashboardRequest.current;
+  if(!user||!online)return;
+  try{
+   const result=await api<Dashboard>("/dashboard");
+   if(request===dashboardRequest.current)setData(result);
+  }catch(err){if(request===dashboardRequest.current)setError(showError(err));}
  },[user,online]);
  const loadHistory=useCallback(async()=>{
-  if(!user)return;
-  try{const response=await api<{items:Summary[];total:number}>("/inspections?page="+page+"&q="+encodeURIComponent(query)+"&status="+filter);setHistory(response.items);setTotal(response.total);}
-  catch(err){if(online)setError(showError(err));}
+  const request=++historyRequest.current;
+  if(!user||!online)return;
+  try{
+   const response=await api<{items:Summary[];total:number}>("/inspections?page="+page+"&q="+encodeURIComponent(query)+"&status="+filter);
+   if(request!==historyRequest.current)return;
+   setHistory(response.items);
+   setTotal(response.total);
+  }catch(err){if(request===historyRequest.current)setError(showError(err));}
  },[user,page,query,filter,online]);
  const loadRoutes=useCallback(async()=>{
   if(!user)return;
-  try{const result=await api<FieldRoute[]>("/routes");setRoutes(result);await cacheRoutes(user,result);}
-  catch(err){try{setRoutes(await readRoutes(user));}catch{setError(showError(err));}}
- },[user]);
+  try{
+   if(!online){setRoutes(await readRoutes(user));return;}
+   const result=await api<FieldRoute[]>("/routes");
+   setRoutes(result);
+   await cacheRoutes(user,result);
+  }catch(err){try{setRoutes(await readRoutes(user));}catch{setError(showError(err));}}
+ },[user,online]);
  const loadRecord=useCallback(async(id:string)=>{
   try{setRecord(await api<RecordDetail>("/inspections/"+id));}catch(err){setError(showError(err));}
  },[]);
@@ -186,17 +213,38 @@ export default function RoundsApp() {
   if(!user)return;
   void AsyncStorage.getItem("rounds-preferences:"+user.teamId+":"+user.id).then(value=>setPreferences(value?JSON.parse(value):defaults)).catch(()=>undefined);
   void registerSync().catch(()=>undefined);
-  void sync();
+  let live=true, notified=false;
   const connection=Network.addNetworkStateListener(state=>{
-   const isOnline=state.isConnected===true && state.isInternetReachable!==false;
-   setOnline(isOnline);if(isOnline)void sync();
+   notified=true;
+   if(live)setOnline(state.isConnected===true&&state.isInternetReachable!==false);
   });
-  void Network.getNetworkStateAsync().then(state=>setOnline(state.isConnected!==false&&state.isInternetReachable!==false)).catch(()=>undefined);
+  void Network.getNetworkStateAsync().then(state=>{
+   if(live&&!notified)setOnline(state.isConnected!==false&&state.isInternetReachable!==false);
+  }).catch(()=>{if(live&&!notified)setOnline(true);});
+  return()=>{live=false;connection.remove();};
+ },[user]);
+ useEffect(()=>{
+  if(!user)return;
+  void sync();
+  if(!online)return;
   const lifecycle=AppState.addEventListener("change",state=>{if(state==="active")void sync();});
   const timer=setInterval(()=>{if(AppState.currentState==="active")void sync();},12000);
-  return()=>{connection.remove();lifecycle.remove();clearInterval(timer);};
- },[user,sync]);
- useEffect(()=>{if(screen==="Dashboard")void loadDashboard();if(screen==="Visits")void loadRoutes();if(screen==="History"&&!record)void loadHistory();},[screen,loadDashboard,loadRoutes,loadHistory,record]);
+  return()=>{lifecycle.remove();clearInterval(timer);};
+ },[user,sync,online]);
+ // A reconnect can fetch the empty registry before the upload is committed.
+ // Refresh when a new receipt is observed, including uploads from a background task.
+ const receivedCount=queue.filter(item=>item.state==="received").length;
+ useEffect(()=>{
+  if(screen==="Dashboard")void loadDashboard();
+  if(screen==="Visits")void loadRoutes();
+  if(screen==="History"&&!record)void loadHistory();
+  return()=>{historyRequest.current++;dashboardRequest.current++;};
+ },[screen,loadDashboard,loadRoutes,loadHistory,record,receivedCount]);
+ useEffect(()=>{
+  if(!online||screen!=="History"||record||!history.some(row=>["queued","running"].includes(row.analysisState)))return;
+  const timer=setTimeout(()=>void loadHistory(),3500);
+  return()=>clearTimeout(timer);
+ },[online,screen,record,history,loadHistory]);
  const receivedDraft=queue.find(item=>item.operationId===draft.operationId&&item.serverId);
  useEffect(()=>{if(screen==="Scan"&&receivedDraft?.serverId&&!record)void loadRecord(receivedDraft.serverId);},[screen,receivedDraft?.serverId,record,loadRecord]);
  useEffect(()=>{
@@ -278,7 +326,8 @@ export default function RoundsApp() {
  }
  async function refresh(){
   setRefreshing(true);setError("");
-  await Promise.all([sync(true),screen==="Visits"?loadRoutes():screen==="History"?loadHistory():loadDashboard()]);
+  await sync(true);
+  await (screen==="Visits"?loadRoutes():screen==="History"?loadHistory():loadDashboard());
   setRefreshing(false);
  }
  async function complete(stop:Stop){
@@ -319,7 +368,7 @@ export default function RoundsApp() {
      <Button label="Retake" disabled={busy} onPress={()=>pick(true,p.id)}/><Button label="Remove" disabled={busy} onPress={()=>removePhoto(p.id)}/>
      {i>0&&<Button label="Move up" onPress={()=>{const panels=[...draft.panels];[panels[i-1],panels[i]]=[panels[i],panels[i-1]];const next={...draft,panels};setDraft(next);void saveDraft(user,next).catch(err=>setError(showError(err)));}}/>}</View>}</View>)}
     {draft.state==="draft"?<><View style={styles.row}>{[["Unknown",undefined],["Domestic","not_applicable"],["Imported","applicable"]].map(([name,value])=><Button key={name} label={name!} accent={draft.origin===value} onPress={()=>setDraft({...draft,origin:value as Draft["origin"]})}/>)}</View>
-     <Button label={busy?"Working…":online?"Analyze and sync":"Save on device"} accent disabled={busy||!draft.panels.length} onPress={send}/></>:<><Badge text={queueLabel(working.state)}/><Copy>{working.error||"Your photos will be analyzed after the server receives them."}</Copy><Button label="Sync now" onPress={()=>sync(true)}/><Button label="New scan" onPress={()=>openScanner()}/></>}
+     <Button label={busy?"Working…":online?"Analyze and sync":"Save on device"} accent disabled={busy||!draft.panels.length} onPress={send}/></>:<><Badge text={queueLabel(working.state)}/><Copy>{working.error?showError(new Error(working.error)):"Your photos will be analyzed after the server receives them."}</Copy><Button label="Sync now" onPress={()=>sync(true)}/><Button label="New scan" onPress={()=>openScanner()}/></>}
    </Panel></>)}
   {screen==="Visits"&&<><Heading>Assigned visits</Heading><Copy>{online?"Select a route to see its stops.":"Showing the last downloaded route."}</Copy>
    <View style={styles.row}>{routes.map(route=><Button key={route.id} label={route.name+" · "+route.date} accent={route.id===visibleRoute?.id} onPress={()=>{setSelectedRoute(route.id);setSelectedStop(undefined);}}/>)}</View>
@@ -339,7 +388,7 @@ export default function RoundsApp() {
    {history.length?history.map(item=><Pressable accessibilityRole="button" key={item.id} style={styles.line} onPress={()=>loadRecord(item.id)}><View style={styles.grow}><Label>{item.product.name||"Package inspection"}</Label><Copy>{item.date.slice(0,10)}</Copy></View><Badge text={item.status==="completed"?"Reviewed":item.analysisState}/></Pressable>):<Copy>No matching inspections.</Copy>}
    <View style={styles.row}><Button label="Previous" disabled={page===1} onPress={()=>setPage(page-1)}/><Copy>Page {page}</Copy><Button label="Next" disabled={page*20>=total} onPress={()=>setPage(page+1)}/></View></>)}
   {screen==="Profile"&&<Panel><Heading>{user.name||"Inspector"}</Heading><Copy>{user.email}</Copy><Badge text={user.role==="admin"?"Administrator":"Inspector"}/>
-   <Button label="Settings" icon="settings" onPress={()=>nav("Settings")}/><Button label="Sign out" icon="log-out" onPress={()=>{void logout().then(()=>{setUser(null);setData(undefined);setHistory([]);setRoutes([]);setQueue([]);setDraft(newDraft());nav("Dashboard");});}}/></Panel>}
+   <Button label="Settings" icon="settings" onPress={()=>nav("Settings")}/><Button label="Sign out" icon="log-out" onPress={()=>{void logout().then(()=>{setUser(null);setOnline(false);setLastSync(undefined);setData(undefined);setHistory([]);setRoutes([]);setQueue([]);setDraft(newDraft());nav("Dashboard");});}}/></Panel>}
   {screen==="Settings"&&<Panel><Heading>Settings</Heading>{([["haptics","Haptic feedback"],["sounds","Scan sounds"],["saveToGallery","Save scans to gallery"]] as const).map(([key,label])=>
    <View style={styles.line} key={key}><Label>{label}</Label><Switch accessibilityLabel={label} value={preferences[key]} onValueChange={value=>void settings({...preferences,[key]:value}).catch(err=>setError(showError(err)))}/></View>)}
    <Copy>{draftsWaiting.reduce((n,d)=>n+d.panels.reduce((m,p)=>m+p.byteLength,0),0)/1024|0} kB queued on this device</Copy><Button label="Sync now" onPress={()=>sync(true)}/>

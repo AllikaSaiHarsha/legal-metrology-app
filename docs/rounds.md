@@ -13,3 +13,11 @@ For a demo build, set `EXPO_PUBLIC_ROUNDS_DEMO=1` and point the build at the sep
 Run `npm run typecheck` and `npx expo-doctor`. Open a saved report in the browser and sign in with the same officer account if its web session has expired.
 
 Run `npm test` to verify receipt replay and result labels. Run the Maestro flow after signing into an isolated development build.
+
+## Android offline verification
+
+On 14 December 2026, an internal ARM64 APK built from `26da4cb` ran on a physical Android 17 phone. It used a separate application ID with OTA updates disabled. The camera captured one real label offline. The saved item survived a forced app stop and relaunch with the USB API tunnel disconnected. The server still had zero inspections for the isolated account before reconnection.
+
+Once the network and USB tunnel returned, the device synced automatically. A second read confirmed one inspection, one matching SHA-256 image, one receipt, one completed analysis job and nine fields. The test used local PostgreSQL, private S3-compatible storage and a deterministic vision response. It did not measure live inference, OS-scheduled background sync or a full phone reboot.
+
+In that APK, History could display an empty page until reopened. The follow-up change refreshes the visible list when a new receipt arrives and ignores older, slower responses. Run `npm test` to exercise that ordering. Repeat the device test with the next build and leave History open during reconnection to check the automatic refresh.
