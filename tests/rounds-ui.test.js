@@ -140,11 +140,12 @@ test("a reopened draft retries failed decryption, changes panels, retakes and sa
     .mockResolvedValue("data:image/jpeg;base64,YQ==");
   render(h(Scanner, { user, draft, pick, save, change, remove, busy: false, online: false }));
   await screen.findByText("Photo unavailable");
-  press("Retry preview");
-  await waitFor(() => expect(screen.queryByLabelText("Loading photo")).toBeNull());
-  press("Next photo");
+  await act(async () => press("Retry preview"));
+  expect(photoPreview).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText("Zoom photo").props.accessibilityState.disabled).toBe(false);
+  await act(async () => press("Next photo"));
   await waitFor(() => expect(photoPreview).toHaveBeenLastCalledWith(user, draft, "back"));
-  await waitFor(() => expect(screen.queryByLabelText("Loading photo")).toBeNull());
+  expect(screen.getByLabelText("Zoom photo").props.accessibilityState.disabled).toBe(false);
   press("Zoom photo");
   press("Zoom in");
   expect(screen.getByText(/150%/)).toBeTruthy();
