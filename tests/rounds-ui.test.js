@@ -1,0 +1,209 @@
+import React from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import * as Haptics from "expo-haptics";
+import { Alert } from "react-native";
+import { Scanner, Scorecard } from "../components/rounds/Scanner";
+import { Home, Profile, Settings } from "../components/rounds/Overview";
+import { InteractionProvider, feedback } from "../components/rounds/Kit";
+import { Dock } from "../components/rounds/Navigation";
+import { clampView, fitted } from "../components/rounds/Evidence";
+import { api } from "../services/rounds-api";
+import { photoPreview } from "../services/rounds-outbox";
+
+jest.mock("../services/rounds-api", () => ({
+  api: jest.fn(),
+  demoEnabled: false,
+  evidenceUrl: (v) => v,
+  accessHeaders: () => ({}),
+}));
+jest.mock("../services/rounds-outbox", () => ({ photoPreview: jest.fn() }));
+jest.mock("@expo/vector-icons/Feather", () => () => null);
+jest.mock("expo-haptics", () => ({
+  selectionAsync: jest.fn(async () => {}),
+  impactAsync: jest.fn(async () => {}),
+  notificationAsync: jest.fn(async () => {}),
+  ImpactFeedbackStyle: { Medium: "medium" },
+  NotificationFeedbackType: { Success: "success", Warning: "warning", Error: "error" },
+}));
+jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: require("react-native").View }));
+const h = React.createElement;
+const date = "2026-12-14T10:00:00Z";
+const user = { id: "u", teamId: "t", name: "Jaya Menon", email: "jaya@field.test", role: "inspector" };
+const front = { id: "front", label: "Front", byteLength: 456 },
+  back = { id: "back", label: "Back", byteLength: 456 };
+const press = (label) => fireEvent.press(screen.getByLabelText(label));
+const draft = { operationId: "one", createdAt: date, panels: [front, back], state: "draft" };
+const sync = { online: false, waiting: [draft], syncing: false, sync: jest.fn(), history: jest.fn() };
+beforeEach(() => jest.clearAllMocks());
+afterEach(() => jest.restoreAllMocks());
+jest.setTimeout(60000);
+
+test("the dock keeps Profile active in Settings and respects the haptics switch", () => {
+  const onSelect = jest.fn();
+  const ui = (enabled) =>
+    h(InteractionProvider, { haptics: enabled }, h(Dock, { screen: "Settings", pending: 1, onSelect }));
+  const { rerender } = render(ui(true));
+  expect(screen.getAllByRole("tab")).toHaveLength(5);
+  expect(screen.getByLabelText("Profile").props.accessibilityState.selected).toBe(true);
+  press("Scan");
+  expect(onSelect).toHaveBeenCalledWith("Scan");
+  expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+  rerender(ui(false));
+  press("History");
+  expect(onSelect).toHaveBeenCalledWith("History");
+  expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+  feedback(true, "impact");
+  feedback(true, "warning");
+  feedback(true, "error");
+  feedback(true, "success");
+  feedback(false, "success");
+  expect(Haptics.impactAsync).toHaveBeenCalledWith("medium");
+  expect(Haptics.notificationAsync.mock.calls).toEqual([["warning"], ["error"], ["success"]]);
+});
+
+test("recent inspections open the matching record and provisional scores stay hidden", () => {
+  const openRecord = jest.fn(),
+    openHistory = jest.fn(),
+    scan = jest.fn();
+  render(
+    h(Home, {
+      user,
+      online: true,
+      openRecord,
+      openHistory,
+      scan,
+      waiting: 0,
+      visitCount: 0,
+      data: {
+        recent: [
+          { id: "a", date, product: "Black tea", status: "in-progress", score: 77 },
+          { id: "b", date, product: "Coconut oil", status: "completed", score: 88 },
+        ],
+      },
+    }),
+  );
+  expect(screen.queryByText("77%")).toBeNull();
+  expect(screen.getByText(/88%/)).toBeTruthy();
+  fireEvent.press(screen.getByText("Black tea"));
+  expect(openRecord).toHaveBeenCalledWith("a");
+  fireEvent.press(screen.getByText("See all"));
+  expect(openHistory).toHaveBeenCalled();
+  press("Camera");
+  expect(scan).toHaveBeenCalled();
+});
+
+test("profile identifies its officer and settings preserve unrelated preferences", () => {
+  const settings = jest.fn(),
+    change = jest.fn(),
+    signout = jest.fn();
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  const { unmount } = render(h(Profile, { ...sync, user, settings, signout, visitCount: 1 }));
+  expect(screen.getByText("JM")).toBeTruthy();
+  expect(screen.getByText(user.email)).toBeTruthy();
+  press("Sign out");
+  expect(signout).not.toHaveBeenCalled();
+  expect(alert.mock.calls[0][1]).toContain("resume saved work");
+  press("Settings");
+  expect(settings).toHaveBeenCalled();
+  const value = { haptics: true, sounds: false, saveToGallery: false };
+  unmount();
+  render(h(Settings, { ...sync, value, change }));
+  for (const [label, key] of [
+    ["Haptic feedback", "haptics"],
+    ["Scan sounds", "sounds"],
+    ["Save scans to gallery", "saveToGallery"],
+  ]) {
+    fireEvent(screen.getByLabelText(label), "valueChange", !value[key]);
+    expect(change).toHaveBeenLastCalledWith({ ...value, [key]: !value[key] });
+  }
+  press("Sync now");
+  expect(sync.sync).not.toHaveBeenCalled();
+});
+
+test("fit and zoom constrain a landscape photo inside a portrait viewer", () => {
+  const frame = { width: 360, height: 640 },
+    image = fitted(frame, { width: 2000, height: 1000 });
+  expect(image).toEqual({ width: 360, height: 180 });
+  expect(clampView(2, 900, 80, frame, image)).toEqual({ scale: 2, x: 180, y: 0 });
+  expect(clampView(9, -900, 80, frame, image)).toEqual({ scale: 5, x: -720, y: 80 });
+  expect(fitted(frame, { width: 0, height: 0 })).toEqual({ width: 0, height: 0 });
+});
+
+test("a reopened draft retries failed decryption, changes panels, retakes and saves offline", async () => {
+  const pick = jest.fn(),
+    save = jest.fn(),
+    change = jest.fn(),
+    remove = jest.fn();
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  photoPreview
+    .mockRejectedValueOnce(new Error("unavailable"))
+    .mockResolvedValue("data:image/jpeg;base64,YQ==");
+  render(h(Scanner, { user, draft, pick, save, change, remove, busy: false, online: false }));
+  await screen.findByText("Photo unavailable");
+  press("Retry preview");
+  await waitFor(() => expect(screen.queryByLabelText("Loading photo")).toBeNull());
+  press("Next photo");
+  await waitFor(() => expect(photoPreview).toHaveBeenLastCalledWith(user, draft, "back"));
+  await waitFor(() => expect(screen.queryByLabelText("Loading photo")).toBeNull());
+  press("Zoom photo");
+  press("Zoom in");
+  expect(screen.getByText(/150%/)).toBeTruthy();
+  press("Fit photo");
+  press("Close photo");
+  press("Move up");
+  expect(change).toHaveBeenCalledWith({ ...draft, panels: [back, front] });
+  press("Retake");
+  expect(pick).toHaveBeenCalledWith(true, "back");
+  press("Replace from gallery");
+  expect(pick).toHaveBeenCalledWith(false, "back");
+  press("Remove");
+  expect(remove).not.toHaveBeenCalled();
+  alert.mock.calls[0][2][1].onPress();
+  expect(remove).toHaveBeenCalledWith("back");
+  press("Save on device");
+  expect(save).toHaveBeenCalledTimes(1);
+});
+test("an unclear reading is never approved by opening its sheet, and a reason is required", async () => {
+  const onChange = jest.fn();
+  const field = {
+    id: "mrp",
+    label: "MRP",
+    value: null,
+    reason: "Unreadable",
+    outcome: "needs_review",
+    observations: [],
+  };
+  const record = {
+    id: "record",
+    revision: 7,
+    date,
+    inspector: user.name,
+    status: "in-progress",
+    product: { name: "Tea" },
+    panels: [],
+    analysisState: "complete",
+    assessment: {
+      fields: [field],
+      score: null,
+      provisional: true,
+      counts: { needs_review: 1, passed: 0, failed: 0, not_applicable: 0 },
+    },
+  };
+  const { rerender } = render(h(Scorecard, { record, editable: true, onChange, online: true }));
+  press("MRP, Needs review");
+  expect(screen.getByLabelText("Needs review").props.accessibilityState.selected).toBe(true);
+  expect(screen.getByText(/No image region/)).toBeTruthy();
+  press("Save review");
+  expect(api).not.toHaveBeenCalled();
+  fireEvent.changeText(screen.getByLabelText("Review reason"), "Panel blurred");
+  await act(async () => press("Save review"));
+  expect(api).toHaveBeenCalledWith(
+    "/inspections/record/reviews",
+    "POST",
+    expect.objectContaining({ revision: 7, outcome: "needs_review", reason: "Panel blurred" }),
+  );
+  expect(onChange).toHaveBeenCalledWith("record");
+  rerender(h(Scorecard, { record, editable: false, online: true }));
+  press("MRP, Needs review");
+  expect(screen.queryByLabelText("Save review")).toBeNull();
+});

@@ -90,6 +90,22 @@ export async function readPhoto(user: Officer, draft: Draft, panelId: string) {
  }
  return unseal(user, await (await photo(user, draft.operationId, panelId)).bytes());
 }
+// Request Base64 directly from Expo Crypto. Avoid allocating a JS array per pixel
+// and keep decrypted evidence out of the public gallery and the file cache.
+export async function photoPreview(user:Officer,draft:Draft,id:string) {
+ const panel=draft.panels.find(p=>p.id===id);
+ if(!panel)throw new Error("This photo is no longer attached.");
+ if(Platform.OS==="web"){
+  const bytes=await readPhoto(user,draft,id);
+  let data="";
+  for(let i=0;i<bytes.length;i+=16384)data+=String.fromCharCode(...bytes.subarray(i,i+16384));
+  return "data:"+panel.mime+";base64,"+btoa(data);
+ }
+ const file=await photo(user,draft.operationId,id);
+ const sealed=Crypto.AESSealedData.fromCombined(await file.bytes());
+ const base64=await Crypto.aesDecryptAsync(sealed,await key(user),{output:"base64"});
+ return "data:"+panel.mime+";base64,"+base64;
+}
 export async function deletePhoto(user: Officer, draft: Draft, panelId: string) {
  if (Platform.OS === "web") webFiles.delete(formKey(user, draft.operationId) + ":" + panelId);
  else {

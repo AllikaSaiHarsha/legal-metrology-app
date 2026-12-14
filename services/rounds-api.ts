@@ -18,11 +18,11 @@ export type RecordDetail = {
  legacyImage?: string | null;
  panels: { id: string; label: string; url: string | null; state: string; result?: {width?: number; height?: number} }[];
 };
-export type Summary = { id: string; date: string; status: string; product: { name: string }; analysisState: string; complianceScore: number | null };
+export type Summary = { id: string; date: string; status: string; product: { name: string; manufacturer?:string }; inspector?: string; location?:string; analysisState: string; complianceScore: number | null };
 export type Stop = { id: string; name: string; address: string; ordinal: number; expected: number; latitude: number | null; longitude: number | null;
  visit: { id: string; completedAt: string | null; inspections: {id: string; analysisState: string; product: {name: string}}[] } | null };
 export type FieldRoute = { id: string; name: string; date: string; revision: number; stops: Stop[] };
-export type Dashboard = {total: number; complianceRate: number | null; openFlags: number; pending: number; uploads: number; delayed: number; recent: {id:string; product:string; date:string}[]};
+export type Dashboard = {total: number; complianceRate: number | null; openFlags: number; pending: number; uploads: number; delayed: number; reviewed?:number; recent: {id:string; product:string; date:string; inspector?:string; status?:string; score?:number|null}[]};
 const sessionKey = "rounds-v1-session";
 let session: Session | null = null;
 let refreshWork: Promise<void> | undefined;
