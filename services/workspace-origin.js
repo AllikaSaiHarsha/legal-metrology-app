@@ -29,8 +29,9 @@ function workspaceOrigin(input, preview, development = false) {
     if (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) ||
         host.split(".").some(n => String(Number(n)) !== n || Number(n) > 255) || !publicIPv4(host)) throw invalid;
   } else if (host.split(".").some(part => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part)) ||
+      (/(^|\.)onrender\.com$/.test(host) && !/^[a-z0-9-]+\.onrender\.com$/.test(host)) ||
       !/\.[a-z]{2,63}$/.test(host) ||
-      /(^|\.)(local|localhost|lan|internal|invalid|onrender\.com|neon\.tech|example\.com)$/.test(host)) throw invalid;
+      /(^|\.)(local|localhost|lan|internal|invalid|neon\.tech|example\.com)$/.test(host)) throw invalid;
   return url.origin;
 }
 
