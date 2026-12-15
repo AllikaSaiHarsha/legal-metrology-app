@@ -51,3 +51,29 @@ test("a stored private session can restore before the background task runs", asy
  await api("/me");
  expect(global.fetch.mock.calls[0][0]).toBe(origin+"/api/v2/me");
 });
+
+test("a loading page during a cold start cannot replace the saved session",async()=>{
+ global.fetch.mockResolvedValueOnce({ok:true,status:200,json:async()=>{throw new SyntaxError("HTML");}});
+ await expect(login(fields.email,"fixture","sleeping.onrender.com")).rejects.toMatchObject({status:503});
+ expect(saved.has("rounds-v1-session")).toBe(false);
+});
+
+test("only the isolated preview uses the Rounds update stream",()=>{
+ const configure=require("../app.config.js");
+ const config=require("../app.json").expo;
+ const env=process.env;
+ try{
+  process.env={...env,EXPO_PUBLIC_ROUNDS_ANDROID_PREVIEW:"0"};
+  expect(configure({config})).toBe(config);
+  process.env.EXPO_PUBLIC_ROUNDS_ANDROID_PREVIEW="1";
+  process.env.EXPO_PUBLIC_ROUNDS_DEMO="0";
+  const preview=configure({config});
+  expect(preview.updates.enabled).toBe(true);
+  expect(preview.updates.requestHeaders["expo-channel-name"]).toBe("rounds-preview");
+  expect(preview.runtimeVersion).toMatch(/^rounds-preview-/);
+  expect(preview.android.package).toBe("com.legalmetrology.roundspreview");
+  expect(config.android.package).toBe("com.legalmetrology.app");
+  process.env.ROUNDS_CHECK_PRODUCTION="1";
+  expect(()=>configure({config})).toThrow();
+ }finally{process.env=env;}
+});

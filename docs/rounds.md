@@ -33,3 +33,9 @@ For local USB testing only, enter the explicit loopback HTTP address and port ma
 The selected server is saved only after sign-in. Sign out before switching. A version upgrade from a session without a server association requires signing in again. Use the original USB address to finish older local uploads. Remote photos, queues and cached visits are scoped by workspace, team and user. Never point a pending queue at a new database.
 
 The EAS production profile requires `EXPO_PUBLIC_WEB_API_URL` to be the approved HTTPS origin. It has no editable server selector, no cleartext fallback and no demo access. Never put a database URI, storage credentials, Gemini key or worker token in Expo. A new database needs a new administrator and new officer accounts.
+
+## Rounds preview updates
+
+GitHub APKs built with `EXPO_PUBLIC_ROUNDS_ANDROID_PREVIEW=1` use the channel `rounds-preview` and an isolated runtime. Install the new APK over the old one once. Avoid uninstalling it while drafts are queued. The JS bundle is embedded, so opening the application offline still works. Compatible updates download on launch and apply on the next restart. Use the manual update control in the app for an immediate check.
+
+Keep the workspace origin in the repository variable `ROUNDS_PREVIEW_ORIGIN` or use the workflow's Vercel project default. For an authorized future preview update set `EXPO_PUBLIC_ROUNDS_ANDROID_PREVIEW=1`, `EXPO_PUBLIC_ROUNDS_DEMO=0` and the same HTTPS `EXPO_PUBLIC_WEB_API_URL`, then run `eas update --channel rounds-preview --platform android --environment preview --message "Describe the change"`. Verify the project, package, runtime and public origin first. Publishing is manual. Native changes require a new runtime and APK. Do not publish Rounds updates to the older preview or production channels.

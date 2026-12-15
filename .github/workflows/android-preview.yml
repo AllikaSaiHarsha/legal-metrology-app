@@ -14,6 +14,7 @@ on:
       - "App.tsx"
       - "index.ts"
       - "app.json"
+      - "app.config.js"
       - "package*.json"
 
 permissions:
@@ -30,7 +31,8 @@ jobs:
     timeout-minutes: 55
     env:
       EXPO_NO_TELEMETRY: "1"
-      EXPO_PUBLIC_WEB_API_URL: ${{ vars.ROUNDS_PREVIEW_ORIGIN }}
+      EXPO_PUBLIC_ROUNDS_ANDROID_PREVIEW: "1"
+      EXPO_PUBLIC_WEB_API_URL: ${{ vars.ROUNDS_PREVIEW_ORIGIN || 'https://legalmetrics-rounds-harsha.vercel.app' }}
       EXPO_PUBLIC_ROUNDS_DEMO: "0"
       NODE_ENV: production
     steps:
@@ -74,6 +76,9 @@ jobs:
           grep -F "android.permission.CAMERA" "$RUNNER_TEMP/package.txt"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/package.txt"
           if grep -q 'application-debuggable' "$RUNNER_TEMP/package.txt"; then exit 1; fi
+          "$bin/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -F "expo.modules.updates.EXPO_UPDATE_URL" "$RUNNER_TEMP/manifest.txt"
+          grep -F "rounds-preview" "$RUNNER_TEMP/manifest.txt"
           python scripts/android-preview/check.py "$apk"
           sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "APK=$apk" >> "$GITHUB_ENV"

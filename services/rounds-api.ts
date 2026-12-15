@@ -58,7 +58,10 @@ async function raw<T>(path: string, method: string, body?: unknown, accessToken?
    ...(accessToken ? { Authorization: "Bearer " + accessToken } : {}),
    ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
   body: body === undefined ? undefined : JSON.stringify(body) });
- const data = await response.json().catch(() => ({}));
+ const data = await response.json().catch(() => null);
+ if (data === null || response.status === 503 || response.status === 504) {
+  throw new ApiError(503, "Workspace is starting or temporarily unavailable. Retry in about a minute. Saved photos stay on this device.");
+ }
  if (!response.ok) throw new ApiError(response.status, data.error || "The server could not complete the request.");
  return data;
 }
