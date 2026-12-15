@@ -1,0 +1,85 @@
+name: Android production APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["codex/rounds-redesign"]
+    paths:
+      - ".github/workflows/android-production.yml"
+      - "scripts/android-production/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-production-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compile:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[production apk]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      ROUNDS_CHECK_PRODUCTION: "1"
+      NODE_ENV: production
+      EXPO_PUBLIC_ROUNDS_ANDROID_PREVIEW: "0"
+      EXPO_PUBLIC_ROUNDS_DEMO: "0"
+      EXPO_PUBLIC_WEB_API_URL: ${{ vars.ROUNDS_PRODUCTION_ORIGIN || 'https://legalmetrics-rounds-harsha.vercel.app' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Validate production configuration and run the tests
+        run: |
+          npm ci --include=dev
+          node scripts/check-production.cjs
+          npm run typecheck
+          NODE_ENV=test ROUNDS_CHECK_PRODUCTION=0 npm test -- --silent
+      - name: Generate the Android release project without debug signing
+        run: |
+          npx expo prebuild --platform android --no-install
+          node scripts/android-production/prepare.cjs
+      - name: Compile the production ARM64 APK
+        working-directory: android
+        run: |
+          bash ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a \
+            "-Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1536m -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.parallel=false --no-daemon --max-workers=2 --build-cache --console=plain
+      - name: Verify production package, runtime, channel and embedded bundle
+        run: |
+          set -euo pipefail
+          bin=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk LegalMetrics-unsigned.apk
+          "$bin/aapt" dump badging LegalMetrics-unsigned.apk > "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='com.legalmetrology.app'" "$RUNNER_TEMP/package.txt"
+          grep -F "application-label:'LegalMetrics'" "$RUNNER_TEMP/package.txt"
+          grep -F "android.permission.CAMERA" "$RUNNER_TEMP/package.txt"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/package.txt"
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/package.txt"; then exit 1; fi
+          "$bin/aapt" dump xmltree LegalMetrics-unsigned.apk AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -F 'expo.modules.updates.EXPO_UPDATE_URL' "$RUNNER_TEMP/manifest.txt"
+          grep -F 'expo-channel-name' "$RUNNER_TEMP/manifest.txt" | grep -F 'production'
+          grep -F 'expo.modules.updates.EXPO_RUNTIME_VERSION' "$RUNNER_TEMP/manifest.txt"
+          python scripts/android-production/verify.py LegalMetrics-unsigned.apk
+          sha256sum LegalMetrics-unsigned.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Transfer the unsigned output for offline release signing
+        uses: actions/upload-artifact@v7
+        with:
+          name: legalmetrics-production-unsigned
+          path: LegalMetrics-unsigned.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1

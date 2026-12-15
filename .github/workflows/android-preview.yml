@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   preview:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[production apk]')
     name: Build standalone ARM64 preview
     runs-on: ubuntu-latest
     timeout-minutes: 55
