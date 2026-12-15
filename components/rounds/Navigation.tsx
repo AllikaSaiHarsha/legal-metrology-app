@@ -186,17 +186,16 @@ export function Dock({
                     <Icon name="camera" color={active ? c.gold : c.ink} size={25} />
                   </View>
                 ) : (
-                  <View
-                    style={[
-                      s.center,
-                      {
-                        height: 28,
-                        width: 47,
-                        borderRadius: 18,
-                        backgroundColor: active ? c.mint : "transparent",
-                      },
-                    ]}
-                  >
+                  <View style={[s.center, nav.tabIcon]}>
+                    {/* Mount a painted pill so Android never reuses a transparent, square background. */}
+                    {active && (
+                      <View
+                        testID="active-tab-pill"
+                        collapsable={false}
+                        pointerEvents="none"
+                        style={nav.pill}
+                      />
+                    )}
                     <Icon name={icon as IconName} color={color} size={21} />
                     {target === "History" && pending > 0 && <View style={nav.dot} />}
                   </View>
@@ -240,6 +239,13 @@ const nav = StyleSheet.create({
     paddingBottom: 4,
     paddingTop: 5,
     alignItems: "center",
+  },
+  tabIcon: { width: 48, height: 28 },
+  pill: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: c.mint,
+    borderRadius: 14,
+    overflow: "hidden",
   },
   scan: {
     marginTop: -18,

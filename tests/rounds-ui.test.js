@@ -61,6 +61,24 @@ test("the dock keeps Profile active in Settings and respects the haptics switch"
   expect(Haptics.notificationAsync.mock.calls).toEqual([["warning"], ["error"], ["success"]]);
 });
 
+test("the rounded indicator follows tab changes without covering the raised Scan button", () => {
+  const ui = (page) => h(Dock, { screen: page, pending: 1, onSelect: jest.fn() });
+  const { rerender } = render(ui("Dashboard"));
+  for (const page of ["Visits", "History", "Profile", "Settings", "Dashboard", "Scan", "History"]) {
+    rerender(ui(page));
+    const tab = screen.getByLabelText(page === "Settings" ? "Profile" : page);
+    expect(tab.props.accessibilityState.selected).toBe(true);
+    if (page === "Scan") {
+      expect(screen.queryByTestId("active-tab-pill")).toBeNull();
+      continue;
+    }
+    const pill = screen.getByTestId("active-tab-pill");
+    expect(tab).toContainElement(pill);
+    expect(pill).toHaveStyle({ borderRadius: 14, overflow: "hidden" });
+    expect(pill.props.pointerEvents).toBe("none");
+  }
+});
+
 test("recent inspections open the matching record and provisional scores stay hidden", () => {
   const openRecord = jest.fn(),
     openHistory = jest.fn(),
