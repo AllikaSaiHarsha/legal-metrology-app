@@ -1,10 +1,9 @@
 import React, { useEffect, useRef } from 'react';
-import { View, TouchableOpacity, StyleSheet, Animated, Dimensions, Image, Platform } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Animated, Dimensions, Platform } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
-import { currentUser } from '../services/api';
 
 const { width } = Dimensions.get('window');
 const TAB_BAR_WIDTH = width - 40;
@@ -62,10 +61,7 @@ export default function FloatingTabBar({ state, descriptors, navigation }: Botto
             >
               {route.name === 'Profile' ? (
                 <View style={[styles.avatarContainer, isFocused && styles.avatarFocused]}>
-                  <Image 
-                    source={{ uri: `https://api.dicebear.com/7.x/avataaars/png?seed=${currentUser?.name || 'Inspector'}` }} 
-                    style={styles.avatar}
-                  />
+                  <Feather name="user" size={22} color={isFocused ? "#125940" : "#52695E"} />
                 </View>
               ) : (
                 <Feather 

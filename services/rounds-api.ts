@@ -2,11 +2,16 @@ import { fromByteArray } from "base64-js";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
-const origin = process.env.EXPO_PUBLIC_WEB_API_URL?.replace(/\/$/, "") || "http://localhost:3000";
-export const apiRoot = origin + "/api/v2";
-export type Officer = { id: string; teamId: string; name: string | null; email: string | null; role: string };
+import { configuredOrigin, isPreview, workspaceOrigin } from "./workspace";
+
+let selected = configuredOrigin;
+export const currentWorkspace = () => selected;
+function destination(input = selected) {
+ return workspaceOrigin(isPreview ? input : configuredOrigin, isPreview, __DEV__);
+}
+export type Officer = { workspace?: string; id: string; teamId: string; name: string | null; email: string | null; role: string };
 type Tokens = { accessToken: string; refreshToken: string; accessExpiresAt: string };
-type Session = Tokens & { user: Officer };
+type Session = Tokens & { user: Officer; origin: string };
 export type Box = { x: number; y: number; width: number; height: number };
 export type Outcome = "passed"|"failed"|"needs_review"|"not_applicable";
 export type Observation = { id: string; panelId: string; text: string; box: Box | null };
@@ -25,6 +30,7 @@ export type Stop = { id: string; name: string; address: string; ordinal: number;
 export type FieldRoute = { id: string; name: string; date: string; revision: number; stops: Stop[] };
 export type Dashboard = {total: number; complianceRate: number | null; openFlags: number; pending: number; uploads: number; delayed: number; reviewed?:number; recent: {id:string; product:string; date:string; inspector?:string; status?:string; score?:number|null}[]};
 const sessionKey = "rounds-v1-session";
+const workspaceKey = "rounds-selected-workspace";
 let session: Session | null = null;
 let refreshWork: Promise<void> | undefined;
 let generation = 0;
@@ -47,8 +53,8 @@ export class ApiError extends Error {
  constructor(readonly status: number, message: string) { super(message); }
 }
 
-async function raw<T>(path: string, method: string, body?: unknown, accessToken?: string): Promise<T> {
- const response = await fetch(apiRoot + path, { method, headers: { "Accept": "application/json",
+async function raw<T>(path: string, method: string, body?: unknown, accessToken?: string, target = destination()): Promise<T> {
+ const response = await fetch(target + "/api/v2" + path, { method, redirect: "error", headers: { "Accept": "application/json",
    ...(accessToken ? { Authorization: "Bearer " + accessToken } : {}),
    ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
   body: body === undefined ? undefined : JSON.stringify(body) });
@@ -59,8 +65,21 @@ async function raw<T>(path: string, method: string, body?: unknown, accessToken?
 
 export async function restore() {
  if (Platform.OS !== "web") {
-  const saved = await SecureStore.getItemAsync(sessionKey);
-  if (saved && !session) session = JSON.parse(saved);
+  const version = generation;
+  const [saved, workspace] = await Promise.all([
+   SecureStore.getItemAsync(sessionKey), isPreview ? SecureStore.getItemAsync(workspaceKey) : null,
+  ]);
+  if (!session && version === generation) {
+   if (workspace) selected = workspace;
+   if (saved) {
+    const restored: Session = JSON.parse(saved);
+    // Sessions from older builds lack a verified origin. Require a new login
+    // without deleting the original encrypted queue or sending its token.
+    if (!restored.origin || restored.origin !== destination() ||
+        restored.user?.workspace !== (isPreview && restored.origin.startsWith("http:") ? undefined : restored.origin)) return null;
+    session = restored;
+   }
+  }
  }
  return session?.user || null;
 }
@@ -70,17 +89,33 @@ async function save(sessionValue: Session | null) {
  if (sessionValue) await SecureStore.setItemAsync(sessionKey, JSON.stringify(sessionValue));
  else await SecureStore.deleteItemAsync(sessionKey);
 }
-export async function login(email: string, password: string) {
- const next = await raw<Session>("/auth/mobile/login", "POST", { email, password });
+async function openSession(path: string, body: object, target: string) {
+ const version = generation;
+ if (session && target !== session.origin) throw new ApiError(409, "Sign out before changing workspaces.");
+ const result = await raw<Session>(path, "POST", body, undefined, target);
+ if (version !== generation) throw invalidSession();
  changeAccount();
- await save(next);
- return next.user;
+ // Keep original on-device drafts reachable on the USB preview. Remote
+ // workspaces always have their own queue, photo keys and cached visits.
+ const workspace = isPreview && target.startsWith("http:") ? undefined : target;
+ if (!result.user?.id || !result.user.teamId || !result.accessToken || !result.refreshToken ||
+     !Number.isFinite(Date.parse(result.accessExpiresAt))) {
+  throw new ApiError(502, "This server did not return a valid LegalMetrics session.");
+ }
+ const user = { ...result.user, workspace };
+ selected = target;
+ if (isPreview && Platform.OS !== "web") await SecureStore.setItemAsync(workspaceKey, selected);
+ await save({ ...result, user, origin: target });
+ return user;
+}
+export async function login(email: string, password: string, workspace = selected) {
+ return openSession("/auth/mobile/login", { email, password }, destination(workspace));
 }
 export async function logout() {
  const old = session;
  changeAccount();
  await save(null);
- if (old) await raw("/auth/mobile/logout", "POST", { refreshToken: old.refreshToken }).catch(() => undefined);
+ if (old) await raw("/auth/mobile/logout", "POST", { refreshToken: old.refreshToken }, undefined, old.origin).catch(() => undefined);
 }
 async function refresh() {
  if (!session) throw new ApiError(401, "Sign in to continue");
@@ -135,7 +170,7 @@ export function loadEvidence(path: string, signal?: AbortSignal): Promise<string
   return Promise.reject(new ApiError(400, "Invalid evidence path"));
  }
  return authenticated(async token => {
-  const response = await fetch(origin + path, {
+  const response = await fetch(destination() + path, {
    headers: { Authorization: "Bearer " + token, Accept: "image/jpeg, image/png, image/webp" },
    signal, redirect: "error", cache: "no-store",
   });
@@ -159,18 +194,16 @@ export async function refreshOfficer() {
  const old = session.user;
  if (profile.id !== old.id || profile.teamId !== old.teamId) throw invalidSession();
  if (profile.name === old.name && profile.email === old.email && profile.role === old.role) return old;
- await save({ ...session, user: profile });
+ const updated = { ...profile, workspace: old.workspace };
+ await save({ ...session, user: updated });
  if (version !== generation) throw invalidSession();
- return profile;
+ return updated;
 }
 export const account = () => session?.user;
-export const evidenceUrl = (path: string) => origin + path;
+export const evidenceUrl = (path: string) => destination() + path;
 export const demoEnabled = process.env.EXPO_PUBLIC_ROUNDS_DEMO === "1";
 
 export async function demoLogin() {
  if (!demoEnabled) throw new ApiError(403, "Demo is unavailable");
- const next = await raw<Session>("/auth/mobile/demo", "POST", {});
- changeAccount();
- await save(next);
- return next.user;
+ return openSession("/auth/mobile/demo", {}, destination());
 }

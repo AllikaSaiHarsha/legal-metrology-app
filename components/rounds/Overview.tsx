@@ -38,6 +38,7 @@ import {
 import { Avatar, Mark } from "./Navigation";
 
 export function Login({
+  initialWorkspace,
   email,
   password,
   setEmail,
@@ -46,15 +47,21 @@ export function Login({
   error,
   busy,
 }: {
+  initialWorkspace: string;
   email: string;
   password: string;
   setEmail: (v: string) => void;
   setPassword: (v: string) => void;
-  signIn: (demo?: boolean) => void;
+  signIn: (demo?: boolean, workspace?: string) => void;
   error: string;
   busy: boolean;
 }) {
   const [visible, setVisible] = useState(false);
+  const [workspace, setWorkspace] = useState(initialWorkspace);
+  const canSignIn = !!(email.trim() && password && (!previewOwner || workspace.trim()));
+  const submit = () => {
+    if (canSignIn && !busy) signIn(false, previewOwner ? workspace : undefined);
+  };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.paper }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
@@ -83,12 +90,31 @@ export function Login({
               </Text>
               <Text style={s.body}>
                 {previewOwner
-                  ? "Use offline preview anywhere. Sign-in needs the USB test server."
+                  ? "Connect to your private workspace or use the offline preview."
                   : "Sign in to your inspection workspace."}
               </Text>
             </View>
           </View>
           <Card style={{ padding: 20, gap: 16 }}>
+            {previewOwner && (
+              <View style={{ gap: 7 }}>
+                <Text style={s.strong}>Workspace address</Text>
+                <Input
+                  accessibilityLabel="Workspace address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  editable={!busy}
+                  placeholder="Device name ending in .ts.net"
+                  value={workspace}
+                  onChangeText={(value) => {
+                    setWorkspace(value);
+                    if (password) setPassword("");
+                  }}
+                />
+                <Text style={s.caption}>Use your server’s Tailscale HTTPS address. Keep Tailscale connected to sync.</Text>
+              </View>
+            )}
             <View style={{ gap: 7 }}>
               <Text style={s.strong}>Officer email</Text>
               <Input
@@ -112,9 +138,7 @@ export function Login({
                   placeholder="Enter password"
                   autoComplete="current-password"
                   onChangeText={setPassword}
-                  onSubmitEditing={() => {
-                    if (email.trim() && password && !busy) signIn();
-                  }}
+                  onSubmitEditing={submit}
                   style={{ flex: 1, paddingRight: 48 }}
                 />
                 <View style={{ position: "absolute", right: 4 }}>
@@ -130,8 +154,8 @@ export function Login({
             {!!error && <Notice text={error} />}
             <Action
               label="Sign in"
-              onPress={() => signIn()}
-              disabled={!email.trim() || !password}
+              onPress={submit}
+              disabled={!canSignIn}
               loading={busy}
               icon="arrow-right"
             />
@@ -463,9 +487,7 @@ export function SyncInfo({ online, waiting, lastSync, sync, syncing, history }: 
               ? "Last sync at " + lastSync
               : online
                 ? "Connected to the network"
-                : previewOwner
-                  ? "Open History to review photos on this device."
-                  : "Saved packages will sync after reconnecting."}
+                : "Saved packages will sync after reconnecting."}
           </Text>
         </View>
       </View>

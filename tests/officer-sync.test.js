@@ -4,7 +4,10 @@ jest.mock("expo-secure-store", () => ({
   setItemAsync: jest.fn(async () => {}),
   deleteItemAsync: jest.fn(async () => {}),
 }));
-const officer = { id: "a", teamId: "team", name: "Name", email: "a@example.invalid", role: "inspector" };
+jest.mock("../services/workspace", () => ({
+  ...jest.requireActual("../services/workspace"), configuredOrigin: "https://field.example.org",
+}));
+const officer = { workspace: "https://field.example.org", id: "a", teamId: "team", name: "Name", email: "a@example.invalid", role: "inspector" };
 const response = (body, status = 200) => ({ ok: status === 200, status, json: async () => body });
 const credentials = (user = officer) => response({user, accessToken: user.id, refreshToken: "refresh-" + user.id,
   accessExpiresAt: new Date(Date.now() + 60000).toISOString()});

@@ -1,0 +1,53 @@
+import { restore, login, logout, api, account } from "../services/rounds-api";
+import * as SecureStore from "expo-secure-store";
+
+const saved = new Map();
+jest.mock("expo-secure-store", () => ({
+  getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn(),
+}));
+jest.mock("../services/workspace", () => ({
+  ...jest.requireActual("../services/workspace"), isPreview: true, configuredOrigin: "",
+}));
+const fields = {id:"field",teamId:"same",name:"Officer",email:"officer@example.invalid",role:"inspector"};
+const session={user:fields,accessToken:"fixture",refreshToken:"refresh",accessExpiresAt:new Date(Date.now()+60000).toISOString()};
+const value = (body) => ({ok:true,status:200,json:async()=>body});
+beforeEach(()=>{
+ saved.clear();
+ SecureStore.getItemAsync.mockImplementation(async k=>saved.get(k));
+ SecureStore.setItemAsync.mockImplementation(async (k,v)=>saved.set(k,v));
+ SecureStore.deleteItemAsync.mockImplementation(async k=>saved.delete(k));
+ global.fetch=jest.fn();
+});
+afterEach(async()=>{global.fetch.mockResolvedValue(value({}));await logout();});
+
+test("session and sign-out use the selected Tailscale origin",async()=>{
+ global.fetch.mockResolvedValueOnce(value(session)).mockResolvedValueOnce(value(fields)).mockResolvedValueOnce(value({}));
+ const user=await login(fields.email,"fixture","vm.forest.ts.net");
+ expect(user.workspace).toBe("https://vm.forest.ts.net");
+ await api("/me");
+ await expect(login(fields.email,"fixture","other.forest.ts.net")).rejects.toMatchObject({status:409});
+ await logout();
+ expect(global.fetch.mock.calls.map(c=>c[0])).toEqual(["auth/mobile/login","me","auth/mobile/logout"].map(path=>"https://vm.forest.ts.net/api/v2/"+path));
+ expect(global.fetch.mock.calls.every(c=>c[1].redirect==="error")).toBe(true);
+});
+
+test("restoration never forwards an old token to a different host", async()=>{
+ saved.set("rounds-selected-workspace","https://new.blue.ts.net");
+ for (const old of [session, {...session,origin:"https://old.blue.ts.net"}]) {
+   saved.set("rounds-v1-session",JSON.stringify(old));
+   expect(await restore()).toBeNull();
+   expect(account()).toBeUndefined();
+   await expect(api("/me")).rejects.toMatchObject({status:401});
+ }
+ expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test("a stored private session can restore before the background task runs", async()=>{
+ const origin="https://vm.forest.ts.net";
+ saved.set("rounds-selected-workspace",origin);
+ saved.set("rounds-v1-session",JSON.stringify({...session,user:{...fields,workspace:origin},origin}));
+ expect((await restore()).workspace).toBe(origin);
+ global.fetch.mockResolvedValueOnce(value(fields));
+ await api("/me");
+ expect(global.fetch.mock.calls[0][0]).toBe(origin+"/api/v2/me");
+});

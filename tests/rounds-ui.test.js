@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import * as Haptics from "expo-haptics";
 import { Alert } from "react-native";
 import { Scanner, Scorecard } from "../components/rounds/Scanner";
-import { Home, Profile, Settings } from "../components/rounds/Overview";
+import { Home, Login, Profile, Settings } from "../components/rounds/Overview";
 import { InteractionProvider, feedback } from "../components/rounds/Kit";
 import { Dock } from "../components/rounds/Navigation";
 import { clampView, fitted, Viewer } from "../components/rounds/Evidence";
@@ -16,6 +16,7 @@ jest.mock("../services/rounds-api", () => ({
   evidenceUrl: (v) => v,
   loadEvidence: jest.fn(),
 }));
+jest.mock("../services/local-preview", () => ({ previewOwner: { id: "offline", teamId: "preview" } }));
 jest.mock("../services/rounds-outbox", () => ({ photoPreview: jest.fn() }));
 jest.mock("@expo/vector-icons/Feather", () => () => null);
 jest.mock("expo-haptics", () => ({
@@ -263,4 +264,21 @@ test("a technical processing failure is distinct from a zero compliance result",
     fields: [{ ...record.assessment.fields[0], outcome: "failed" }],
   }}));
   expect(screen.getByText("0%")).toBeTruthy();
+});
+
+test("changing the preview workspace clears the typed password before signing in", () => {
+  const signIn = jest.fn(), setPassword = jest.fn();
+  const ui = (password) => h(Login, {
+    initialWorkspace: "", email: "officer@example.invalid", password, setPassword, setEmail: jest.fn(),
+    signIn, busy: false, error: "",
+  });
+  const { rerender } = render(ui("fixture"));
+  expect(screen.getByLabelText("Sign in")).toBeDisabled();
+  fireEvent.changeText(screen.getByLabelText("Workspace address"), "vm.private.ts.net");
+  expect(setPassword).toHaveBeenCalledWith("");
+  rerender(ui(""));
+  expect(screen.getByLabelText("Sign in")).toBeDisabled();
+  rerender(ui("new fixture"));
+  press("Sign in");
+  expect(signIn).toHaveBeenCalledWith(false, "vm.private.ts.net");
 });

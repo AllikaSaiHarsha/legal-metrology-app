@@ -43,3 +43,16 @@ test("retry after a lost receipt skips an already received photo", async () => {
   expect(await drafts({...officer,id:"field-2"})).toEqual([]);
  } finally { global.fetch=originalFetch; }
 });
+
+test("an identical officer ID in a different workspace cannot see or send a draft", async()=>{
+ const first={id:"scope",teamId:"team",role:"inspector",workspace:"https://one.blue.ts.net"};
+ const other={...first,workspace:"https://two.blue.ts.net"};
+ const draft={state:"saved",operationId:"private-1",createdAt:"2026-12-15T00:00:00Z",panels:[]};
+ await saveDraft(first,draft);
+ expect(await drafts(first)).toEqual([draft]);
+ expect(await drafts(other)).toEqual([]);
+ account.mockReturnValue(other);
+ api.mockClear();
+ await flush(first,true);
+ expect(api).not.toHaveBeenCalled();
+});

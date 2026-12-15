@@ -51,6 +51,7 @@ import {
   Dashboard,
   demoEnabled,
   demoLogin,
+  currentWorkspace,
   FieldRoute,
   login,
   logout,
@@ -85,7 +86,7 @@ const newDraft = (stop?: Stop): Draft => ({
   ...(stop ? { stopId: stop.id, location: stop.name + ", " + stop.address } : {}),
 });
 
-export default function RoundsApp() {
+export default function RoundsApp({ startAt = "Dashboard" }: { startAt?: Screen } = {}) {
   const [fonts, fontError] = useFonts({
     Inter_400Regular,
     Inter_600SemiBold,
@@ -94,7 +95,7 @@ export default function RoundsApp() {
   const [user, setUser] = useState<Officer | null>(null);
   const [initial, setInitial] = useState(true);
 
-  const [screen, setScreen] = useState<Screen>("Dashboard");
+  const [screen, setScreen] = useState<Screen>(startAt);
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
   const [error, setError] = useState("");
@@ -310,7 +311,7 @@ export default function RoundsApp() {
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    void AsyncStorage.getItem("rounds-preferences:" + user.teamId + ":" + user.id)
+    void AsyncStorage.getItem("rounds-preferences:" + (user.workspace ? user.workspace + ":" : "") + user.teamId + ":" + user.id)
       .then((value) => {
         if (!cancelled) setPreferences(value ? { ...defaults, ...JSON.parse(value) } : defaults);
       })
@@ -432,15 +433,15 @@ export default function RoundsApp() {
     nav("Scan");
     void pick(camera, undefined, next);
   }
-  async function authenticate(demo = false) {
+  async function authenticate(demo = false, workspace?: string) {
     setBusy(true);
     setError("");
     try {
-      const person = demo ? (previewOwner ?? (await demoLogin())) : await login(email.trim(), pass);
+      const person = demo ? (previewOwner ?? (await demoLogin())) : await login(email.trim(), pass, workspace);
       feedback(preferences.haptics, "success");
       setUser(person);
       setPass("");
-      setScreen("Dashboard");
+      setScreen(startAt);
     } catch (err) {
       feedback(preferences.haptics, "error");
       setError(showError(err));
@@ -569,7 +570,7 @@ export default function RoundsApp() {
     if (!user) return;
     setPreferences(next);
     feedback(next.haptics, "selection");
-    await AsyncStorage.setItem("rounds-preferences:" + user.teamId + ":" + user.id, JSON.stringify(next));
+    await AsyncStorage.setItem("rounds-preferences:" + (user.workspace ? user.workspace + ":" : "") + user.teamId + ":" + user.id, JSON.stringify(next));
     if (online) await api("/me/preferences", "PATCH", next).catch((err) => setError(showError(err)));
   }
   async function updateApp() {
@@ -730,6 +731,7 @@ export default function RoundsApp() {
       <StatusBar barStyle={user ? "light-content" : "dark-content"} />
       {!user ? (
         <Login
+          initialWorkspace={currentWorkspace?.() || ""}
           email={email}
           password={pass}
           setEmail={setEmail}

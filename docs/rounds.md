@@ -23,3 +23,11 @@ On 14 December 2026, an internal ARM64 APK built from `26da4cb` ran on a physica
 Once the network and USB tunnel returned, the device synced automatically. A second read confirmed one inspection, one matching SHA-256 image, one receipt, one completed analysis job and nine fields. The test used local PostgreSQL, private S3-compatible storage and a deterministic vision response. It did not measure live inference, OS-scheduled background sync or a full phone reboot.
 
 In that APK, History could display an empty page until reopened. The follow-up change refreshes the visible list when a new receipt arrives and ignores older, slower responses. Run `npm test` to exercise that ordering. Repeat the device test with the next build and leave History open during reconnection to check the automatic refresh.
+
+## Connecting to a workspace
+
+The isolated Android preview accepts the HTTPS device name from Tailscale Serve on its sign-in screen. Join the phone and laptop to the same authorized private network as the server. Open the HTTPS address in a browser first and check the certificate and server name. Enter only the origin with no API suffix. For local USB testing, enter the explicit loopback HTTP address and port matching your ADB reverse rule. The optional GitHub Actions variable `ROUNDS_PREVIEW_ORIGIN` can prefill the field. Offline preview does not need an address.
+
+The selected server is saved only after sign-in. Sign out before switching. A version upgrade from a session without a server association requires signing in again. Use the original USB address to finish older local uploads. Remote photos, queues and cached visits are scoped by workspace, team and user. Never point a pending queue at a new database.
+
+The EAS production profile requires `EXPO_PUBLIC_WEB_API_URL` to be the approved HTTPS origin. It has no editable server selector, no cleartext fallback and no demo access. Never put a database URI, storage credentials, Gemini key or worker token in Expo. A new database needs a new administrator and new officer accounts.

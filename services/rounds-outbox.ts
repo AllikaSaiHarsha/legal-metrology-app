@@ -23,7 +23,16 @@ function db() {
  });
  return database;
 }
-const ownerKey = (user: Officer) => user.teamId + "." + user.id;
+const ownerKey = (user: Officer) => user.workspace
+ ? JSON.stringify([user.workspace, user.teamId, user.id])
+ : user.teamId + "." + user.id;
+function signedIn(user: Officer) {
+ const current = account();
+ return !!current && ownerKey(current) === ownerKey(user);
+}
+function requireOfficer(user: Officer) {
+ if (!signedIn(user)) throw new ApiError(401, "Sign in to resume syncing");
+}
 function key(user: Officer) {
  const owner = ownerKey(user);
  let cached = keyCache.get(owner);
@@ -120,6 +129,7 @@ export async function discardDraft(user: Officer, draft: Draft) {
 }
 type Upload = {id: string; uploaded: boolean; url: string; headers: Record<string, string>};
 async function send(user: Officer, draft: Draft) {
+ requireOfficer(user);
  if(draft.replacement){
   const {inspectionId,panelId}=draft.replacement;
   const path="/inspections/"+inspectionId+"/replace/"+panelId;
@@ -129,9 +139,11 @@ async function send(user: Officer, draft: Draft) {
    const upload=await api<Upload>(path,"POST",{panel});
    if(!upload.uploaded){
     const bytes=await readPhoto(user,draft,panel.id);
-    const sent=await fetch(upload.url,{method:"PUT",headers:upload.headers,body:bytes.buffer as ArrayBuffer});
+    requireOfficer(user);
+    const sent=await fetch(upload.url,{method:"PUT",redirect:"error",headers:upload.headers,body:bytes.buffer as ArrayBuffer});
     if(!sent.ok&&sent.status!==412)throw new Error("Replacement upload failed. Retry to resume.");
    }
+   requireOfficer(user);
    await api(path,"POST",{commitId:panel.id});
   }
   await saveDraft(user,{...draft,serverId:inspectionId,state:"received",error:undefined});
@@ -139,7 +151,7 @@ async function send(user: Officer, draft: Draft) {
   return;
  }
  let visitId: string | undefined;
- if(account()?.id!==user.id)throw new ApiError(401,"Sign in to resume syncing");
+ requireOfficer(user);
  if (draft.stopId) visitId = (await api<{id: string}>("/visits", "POST", { stopId: draft.stopId })).id;
  const row = await api<{id: string; receipt: unknown}>("/inspections", "POST", {
    operationId: draft.operationId, capturedAt: draft.createdAt, visitId, location: draft.location,
@@ -149,12 +161,13 @@ async function send(user: Officer, draft: Draft) {
   const { uploads } = await api<{uploads: Upload[]}>("/inspections/" + row.id + "/panels", "POST", { panels: draft.panels });
   for (const upload of uploads) {
    if (upload.uploaded) continue;
-   if(account()?.id!==user.id)throw new ApiError(401,"Sign in to resume syncing");
+   requireOfficer(user);
    const bytes = await readPhoto(user, draft, upload.id);
-   const response = await fetch(upload.url, { method: "PUT", headers: upload.headers, body: bytes.buffer as ArrayBuffer });
+   requireOfficer(user);
+   const response = await fetch(upload.url, { method: "PUT", redirect: "error", headers: upload.headers, body: bytes.buffer as ArrayBuffer });
    if (!response.ok && response.status !== 412) throw new Error("Could not upload the photo. Retry to resume.");
   }
-  if(account()?.id!==user.id)throw new ApiError(401,"Sign in to resume syncing");
+  requireOfficer(user);
   await api("/inspections/" + row.id + "/commit", "POST", {});
  }
  await saveDraft(user, { ...draft, serverId: row.id, state: "received", error: undefined });
@@ -168,7 +181,7 @@ export async function flush(user: Officer, manual = false) {
  const promise = (async () => {
   const pending = await drafts(user);
   for (const draft of pending) {
-   if (account()?.id !== user.id) break;
+   if (!signedIn(user)) break;
    if (draft.state === "draft" || draft.state === "received" || (!manual && ((draft.retryAt ?? 0) > Date.now() || draft.state === "blocked"))) continue;
    await saveDraft(user, { ...draft, state: "uploading" });
    try { await send(user, draft); }

@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 55
     env:
       EXPO_NO_TELEMETRY: "1"
-      EXPO_PUBLIC_WEB_API_URL: http://127.0.0.1:3000
+      EXPO_PUBLIC_WEB_API_URL: ${{ vars.ROUNDS_PREVIEW_ORIGIN }}
       EXPO_PUBLIC_ROUNDS_DEMO: "0"
       NODE_ENV: production
     steps:

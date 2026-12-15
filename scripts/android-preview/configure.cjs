@@ -6,9 +6,9 @@ const app = config.expo;
 if (
   process.env.GITHUB_ACTIONS !== "true" ||
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
-  process.env.EXPO_PUBLIC_WEB_API_URL !== "http://127.0.0.1:3000" ||
+  process.env.EXPO_PUBLIC_ROUNDS_DEMO !== "0" ||
   app.android.package !== "com.legalmetrology.app"
-) throw new Error("Expected an isolated GitHub runner and the loopback test API.");
+) throw new Error("Expected an isolated preview build with demo services disabled.");
 
 app.name = "LegalMetrics Preview";
 app.android.package = "com.legalmetrology.roundspreview";
