@@ -59,7 +59,8 @@ jobs:
         working-directory: android
         run: |
           bash ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a \
-            --no-daemon --max-workers=3 --build-cache --console=plain
+            "-Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1536m -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.parallel=false --no-daemon --max-workers=2 --build-cache --console=plain
       - name: Verify package, bundle and signature
         shell: bash
         run: |
