@@ -26,7 +26,9 @@ In that APK, History could display an empty page until reopened. The follow-up c
 
 ## Connecting to a workspace
 
-The isolated Android preview accepts the HTTPS device name from Tailscale Serve on its sign-in screen. Join the phone and laptop to the same authorized private network as the server. Open the HTTPS address in a browser first and check the certificate and server name. Enter only the origin with no API suffix. For local USB testing, enter the explicit loopback HTTP address and port matching your ADB reverse rule. The optional GitHub Actions variable `ROUNDS_PREVIEW_ORIGIN` can prefill the field. Offline preview does not need an address.
+Enter the same HTTPS address as the web dashboard in the Android preview. Use a domain or a public IPv4 address with a valid certificate for that exact address. The preview adds HTTPS if you omit the scheme. Do not include an API path. Confirm the address belongs to your workspace before entering credentials. The optional GitHub Actions variable `ROUNDS_PREVIEW_ORIGIN` can prefill this field. No VPN or USB connection is required for remote access.
+
+For local USB testing only, enter the explicit loopback HTTP address and port matching your ADB reverse rule. Offline preview needs no address.
 
 The selected server is saved only after sign-in. Sign out before switching. A version upgrade from a session without a server association requires signing in again. Use the original USB address to finish older local uploads. Remote photos, queues and cached visits are scoped by workspace, team and user. Never point a pending queue at a new database.
 

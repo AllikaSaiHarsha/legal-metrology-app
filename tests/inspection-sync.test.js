@@ -45,8 +45,8 @@ test("retry after a lost receipt skips an already received photo", async () => {
 });
 
 test("an identical officer ID in a different workspace cannot see or send a draft", async()=>{
- const first={id:"scope",teamId:"team",role:"inspector",workspace:"https://one.blue.ts.net"};
- const other={...first,workspace:"https://two.blue.ts.net"};
+ const first={id:"scope",teamId:"team",role:"inspector",workspace:"https://one.blue.example.org"};
+ const other={...first,workspace:"https://two.blue.example.org"};
  const draft={state:"saved",operationId:"private-1",createdAt:"2026-12-15T00:00:00Z",panels:[]};
  await saveDraft(first,draft);
  expect(await drafts(first)).toEqual([draft]);

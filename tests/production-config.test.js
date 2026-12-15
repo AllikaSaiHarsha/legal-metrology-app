@@ -8,6 +8,8 @@ test.each(["", "http://127.0.0.1:3000", "https://localhost", "https://a.onrender
 test("an HTTPS origin is allowed only without demo, while loopback previews still work", () => {
   const valid = { ...env, EXPO_PUBLIC_WEB_API_URL: "https://web.example.org" };
   expect(() => checkProduction(valid)).not.toThrow();
+  expect(() => checkProduction({ ...valid, EXPO_PUBLIC_WEB_API_URL: "https://129.154.25.16" })).not.toThrow();
+  expect(() => checkProduction({ ...valid, EXPO_PUBLIC_WEB_API_URL: "https://169.254.169.254" })).toThrow();
   expect(() => checkProduction({ ...valid, EXPO_PUBLIC_ROUNDS_DEMO: "1" })).toThrow();
   expect(() => checkProduction({ EXPO_PUBLIC_WEB_API_URL: "http://127.0.0.1:3000" })).not.toThrow();
 });

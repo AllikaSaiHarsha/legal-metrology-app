@@ -274,11 +274,11 @@ test("changing the preview workspace clears the typed password before signing in
   });
   const { rerender } = render(ui("fixture"));
   expect(screen.getByLabelText("Sign in")).toBeDisabled();
-  fireEvent.changeText(screen.getByLabelText("Workspace address"), "vm.private.ts.net");
+  fireEvent.changeText(screen.getByLabelText("Workspace address"), "vm.private.example.org");
   expect(setPassword).toHaveBeenCalledWith("");
   rerender(ui(""));
   expect(screen.getByLabelText("Sign in")).toBeDisabled();
   rerender(ui("new fixture"));
   press("Sign in");
-  expect(signIn).toHaveBeenCalledWith(false, "vm.private.ts.net");
+  expect(signIn).toHaveBeenCalledWith(false, "vm.private.example.org");
 });

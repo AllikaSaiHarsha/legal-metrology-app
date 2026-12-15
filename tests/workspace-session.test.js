@@ -20,20 +20,20 @@ beforeEach(()=>{
 });
 afterEach(async()=>{global.fetch.mockResolvedValue(value({}));await logout();});
 
-test("session and sign-out use the selected Tailscale origin",async()=>{
+test("session and sign-out use the selected HTTPS origin",async()=>{
  global.fetch.mockResolvedValueOnce(value(session)).mockResolvedValueOnce(value(fields)).mockResolvedValueOnce(value({}));
- const user=await login(fields.email,"fixture","vm.forest.ts.net");
- expect(user.workspace).toBe("https://vm.forest.ts.net");
+ const user=await login(fields.email,"fixture","vm.forest.example.org");
+ expect(user.workspace).toBe("https://vm.forest.example.org");
  await api("/me");
- await expect(login(fields.email,"fixture","other.forest.ts.net")).rejects.toMatchObject({status:409});
+ await expect(login(fields.email,"fixture","other.forest.example.org")).rejects.toMatchObject({status:409});
  await logout();
- expect(global.fetch.mock.calls.map(c=>c[0])).toEqual(["auth/mobile/login","me","auth/mobile/logout"].map(path=>"https://vm.forest.ts.net/api/v2/"+path));
+ expect(global.fetch.mock.calls.map(c=>c[0])).toEqual(["auth/mobile/login","me","auth/mobile/logout"].map(path=>"https://vm.forest.example.org/api/v2/"+path));
  expect(global.fetch.mock.calls.every(c=>c[1].redirect==="error")).toBe(true);
 });
 
 test("restoration never forwards an old token to a different host", async()=>{
- saved.set("rounds-selected-workspace","https://new.blue.ts.net");
- for (const old of [session, {...session,origin:"https://old.blue.ts.net"}]) {
+ saved.set("rounds-selected-workspace","https://new.blue.example.org");
+ for (const old of [session, {...session,origin:"https://old.blue.example.org"}]) {
    saved.set("rounds-v1-session",JSON.stringify(old));
    expect(await restore()).toBeNull();
    expect(account()).toBeUndefined();
@@ -43,7 +43,7 @@ test("restoration never forwards an old token to a different host", async()=>{
 });
 
 test("a stored private session can restore before the background task runs", async()=>{
- const origin="https://vm.forest.ts.net";
+ const origin="https://vm.forest.example.org";
  saved.set("rounds-selected-workspace",origin);
  saved.set("rounds-v1-session",JSON.stringify({...session,user:{...fields,workspace:origin},origin}));
  expect((await restore()).workspace).toBe(origin);

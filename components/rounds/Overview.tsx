@@ -90,7 +90,7 @@ export function Login({
               </Text>
               <Text style={s.body}>
                 {previewOwner
-                  ? "Connect to your private workspace or use the offline preview."
+                  ? "Sign in to your workspace or use the offline preview."
                   : "Sign in to your inspection workspace."}
               </Text>
             </View>
@@ -105,14 +105,14 @@ export function Login({
                   autoCorrect={false}
                   keyboardType="url"
                   editable={!busy}
-                  placeholder="Device name ending in .ts.net"
+                  placeholder="HTTPS domain or public IPv4"
                   value={workspace}
                   onChangeText={(value) => {
                     setWorkspace(value);
                     if (password) setPassword("");
                   }}
                 />
-                <Text style={s.caption}>Use your server’s Tailscale HTTPS address. Keep Tailscale connected to sync.</Text>
+                <Text style={s.caption}>Use the same HTTPS address as your web dashboard. Check it before entering your password.</Text>
               </View>
             )}
             <View style={{ gap: 7 }}>
