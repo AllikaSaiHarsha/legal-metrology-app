@@ -54,6 +54,8 @@ import {
   FieldRoute,
   login,
   logout,
+  refreshOfficer,
+  onSessionExpired,
   Officer,
   RecordDetail,
   restore,
@@ -224,6 +226,16 @@ export default function RoundsApp() {
     },
     [user, reloadQueue, online, preferences.haptics],
   );
+  const refreshProfile = useCallback(async () => {
+    if (!user || user === previewOwner || !online) return;
+    try {
+      const updated = await refreshOfficer();
+      if (currentUser.current === user && updated !== user) setUser(updated);
+    } catch (err) {
+      if (currentUser.current === user) setError(showError(err));
+    }
+  }, [user, online]);
+
   const loadDashboard = useCallback(async () => {
     const request = ++dashboardRequest.current;
     if (!user || !online) return;
@@ -330,25 +342,40 @@ export default function RoundsApp() {
     };
   }, [user]);
   useEffect(() => {
+    if (online) void refreshProfile();
+  }, [online, refreshProfile]);
+
+  useEffect(() => {
     if (!user) return;
     void sync();
-    if (!online) return;
+  }, [user, sync, online]);
+  useEffect(() => {
+    if (!online || !user) return;
     const lifecycle = AppState.addEventListener("change", (state) => {
-      if (state === "active") void sync();
+      if (state === "active") {
+        void sync();
+        void refreshProfile();
+        void loadRoutes();
+        if (screen === "Dashboard" || screen === "Profile") void loadDashboard();
+        if (screen === "History" && !record) void loadHistory();
+        if (record) void loadRecord(record.id);
+      }
     });
+    return () => lifecycle.remove();
+  }, [user, online, sync, refreshProfile, loadRoutes, loadDashboard, loadHistory, loadRecord, record, screen]);
+
+  useEffect(() => {
+    if (!user || !online || !queue.some(row => row.state === "saved" || row.state === "uploading")) return;
     const timer = setInterval(() => {
       if (AppState.currentState === "active") void sync();
     }, 12000);
-    return () => {
-      lifecycle.remove();
-      clearInterval(timer);
-    };
-  }, [user, sync, online]);
+    return () => clearInterval(timer);
+  }, [user, sync, online, queue]);
   // A reconnect can fetch the empty registry before the upload is committed.
   // Refresh when a new receipt is observed, including uploads from a background task.
   const receivedCount = queue.filter((item) => item.state === "received").length;
   useEffect(() => {
-    if (screen === "Dashboard") void loadDashboard();
+    if (screen === "Dashboard" || screen === "Profile") void loadDashboard();
     if (screen === "Visits" || screen === "Dashboard" || screen === "Profile") void loadRoutes();
     if (screen === "History" && !record) void loadHistory();
     return () => {
@@ -575,15 +602,18 @@ export default function RoundsApp() {
   async function refresh() {
     setRefreshing(true);
     setError("");
-    await sync(true);
-    await (record
-      ? loadRecord(record.id)
-      : screen === "Visits"
-        ? loadRoutes()
-        : screen === "History"
-          ? loadHistory()
-          : loadDashboard());
-    setRefreshing(false);
+    try {
+      await sync(true);
+      if (!online || !user || currentUser.current !== user) return;
+      await Promise.all([
+        refreshProfile(),
+        loadRoutes(),
+        loadDashboard(),
+        record ? loadRecord(record.id) : screen === "History" ? loadHistory() : undefined,
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
   }
   async function complete(stop: Stop) {
     if (!user || !stop.visit) return;
@@ -613,7 +643,7 @@ export default function RoundsApp() {
     online,
     waiting,
     lastSync,
-    sync: () => void sync(true),
+    sync: () => void refresh(),
     syncing,
     history: () => openHistory(),
   };
@@ -640,8 +670,19 @@ export default function RoundsApp() {
       setError(showError(err));
     }
   }
+  useEffect(() => onSessionExpired(() => {
+    const previous = currentUser.current;
+    if (!previous || previous === previewOwner) return;
+    clearWorkspace();
+    setEmail(previous.email || "");
+    setPass("");
+    setError("Sign in again to resume. Your saved drafts are still on this device.");
+  }), []);
   async function signout() {
     await logout();
+    clearWorkspace();
+  }
+  function clearWorkspace() {
     currentUser.current = null;
     routeRequest.current++;
     historyRequest.current++;

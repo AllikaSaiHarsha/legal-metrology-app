@@ -26,6 +26,21 @@ export type Dashboard = {total: number; complianceRate: number | null; openFlags
 const sessionKey = "rounds-v1-session";
 let session: Session | null = null;
 let refreshWork: Promise<void> | undefined;
+let generation = 0;
+const listeners = new Set<() => void>();
+
+export function onSessionExpired(listener: () => void) {
+ listeners.add(listener);
+ return () => { listeners.delete(listener); };
+}
+
+function changeAccount() {
+ generation++;
+ refreshWork = undefined;
+}
+function invalidSession() {
+ return new ApiError(401, "Sign in again to resume syncing.");
+}
 
 export class ApiError extends Error {
  constructor(readonly status: number, message: string) { super(message); }
@@ -44,7 +59,7 @@ async function raw<T>(path: string, method: string, body?: unknown, accessToken?
 export async function restore() {
  if (Platform.OS !== "web") {
   const saved = await SecureStore.getItemAsync(sessionKey);
-  if (saved) session = JSON.parse(saved);
+  if (saved && !session) session = JSON.parse(saved);
  }
  return session?.user || null;
 }
@@ -56,11 +71,13 @@ async function save(sessionValue: Session | null) {
 }
 export async function login(email: string, password: string) {
  const next = await raw<Session>("/auth/mobile/login", "POST", { email, password });
+ changeAccount();
  await save(next);
  return next.user;
 }
 export async function logout() {
  const old = session;
+ changeAccount();
  await save(null);
  if (old) await raw("/auth/mobile/logout", "POST", { refreshToken: old.refreshToken }).catch(() => undefined);
 }
@@ -68,22 +85,55 @@ async function refresh() {
  if (!session) throw new ApiError(401, "Sign in to continue");
  if (!refreshWork) {
   const current = session;
+  const version = generation;
   refreshWork = raw<Tokens>("/auth/mobile/refresh", "POST", { refreshToken: current.refreshToken })
-   .then(value => session?.refreshToken === current.refreshToken ? save({ ...current, ...value }) : undefined)
-   .finally(() => { refreshWork = undefined; });
+   .then(value => session && version === generation && session.refreshToken === current.refreshToken
+     ? save({ ...session, ...value }) : undefined)
+   .catch(async error => {
+     if (error instanceof ApiError && error.status === 401 && version === generation) {
+       changeAccount();
+       const cleared = save(null);
+       listeners.forEach(listener => listener());
+       await cleared;
+     }
+     throw error;
+   })
+   .finally(() => { if (version === generation) refreshWork = undefined; });
  }
  await refreshWork;
 }
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
  if (!session) throw new ApiError(401, "Sign in to continue");
+ const version = generation;
  if (new Date(session.accessExpiresAt).getTime() - Date.now() < 10000) await refresh();
- const key = session?.accessToken;
- try { return await raw<T>(path, method, body, key); }
- catch (error) {
-  if (!(error instanceof ApiError) || error.status !== 401) throw error;
+ if (version !== generation || !session) throw invalidSession();
+ const key = session.accessToken;
+ try {
+  const result = await raw<T>(path, method, body, key);
+  if (version !== generation) throw invalidSession();
+  return result;
+ } catch (error) {
+  if (version !== generation || !(error instanceof ApiError) || error.status !== 401) throw error;
   if (session?.accessToken === key) await refresh();
-  return raw<T>(path, method, body, session?.accessToken);
+  if (version !== generation || !session) throw invalidSession();
+  const result = await raw<T>(path, method, body, session.accessToken);
+  if (version !== generation) throw invalidSession();
+  return result;
  }
+}
+
+// Refresh identity on reconnect, foreground and explicit refresh. Offline work
+// is keyed to the original officer and team, independently of the display name.
+export async function refreshOfficer() {
+ const version = generation;
+ const profile = await api<Officer>("/me");
+ if (!session || version !== generation) throw invalidSession();
+ const old = session.user;
+ if (profile.id !== old.id || profile.teamId !== old.teamId) throw invalidSession();
+ if (profile.name === old.name && profile.email === old.email && profile.role === old.role) return old;
+ await save({ ...session, user: profile });
+ if (version !== generation) throw invalidSession();
+ return profile;
 }
 export const account = () => session?.user;
 export const accessHeaders = () => ({ Authorization: "Bearer " + (session?.accessToken || "") });
@@ -93,6 +143,7 @@ export const demoEnabled = process.env.EXPO_PUBLIC_ROUNDS_DEMO === "1";
 export async function demoLogin() {
  if (!demoEnabled) throw new ApiError(403, "Demo is unavailable");
  const next = await raw<Session>("/auth/mobile/demo", "POST", {});
+ changeAccount();
  await save(next);
  return next.user;
 }

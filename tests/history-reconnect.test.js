@@ -2,10 +2,10 @@ import React from "react";
 import {act, fireEvent, render, screen, waitFor} from "@testing-library/react-native";
 import RoundsApp from "../screens/RoundsApp";
 import * as Network from "expo-network";
-import {api, restore} from "../services/rounds-api";
+import {api, restore, refreshOfficer} from "../services/rounds-api";
 import {drafts, flush} from "../services/rounds-outbox";
 
-jest.mock("../services/rounds-api",()=>({restore:jest.fn(),api:jest.fn(),demoEnabled:false}));
+jest.mock("../services/rounds-api",()=>({restore:jest.fn(),api:jest.fn(),demoEnabled:false,refreshOfficer:jest.fn(),onSessionExpired:()=>()=>{}}));
 jest.mock("../services/rounds-outbox",()=>({drafts:jest.fn(),flush:jest.fn()}));
 jest.mock("../services/rounds-background",()=>({registerSync:async()=>{}}));
 jest.mock("expo-network",()=>({
@@ -28,6 +28,7 @@ jest.setTimeout(60000);
 test("offline restart and reconnect refresh open History after receipt, even if an older empty request arrives last",async()=>{
  const officer={id:"officer",teamId:"test",role:"inspector"};
  restore.mockResolvedValue(officer);
+ refreshOfficer.mockResolvedValue(officer);
  const saved={operationId:"one",createdAt:"2026-12-14T10:00:00Z",panels:[{id:"front"}],state:"saved"};
  let local=saved;
  drafts.mockImplementation(async()=>[local]);
