@@ -196,8 +196,10 @@ export function Dock({
                         style={nav.pill}
                       />
                     )}
-                    <Icon name={icon as IconName} color={color} size={21} />
-                    {target === "History" && pending > 0 && <View style={nav.dot} />}
+                    <View pointerEvents="none" style={nav.foreground}>
+                      <Icon name={icon as IconName} color={color} size={21} />
+                      {target === "History" && pending > 0 && <View style={nav.dot} />}
+                    </View>
                   </View>
                 )}
                 <Text
@@ -241,6 +243,7 @@ const nav = StyleSheet.create({
     alignItems: "center",
   },
   tabIcon: { width: 48, height: 28 },
+  foreground: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", zIndex: 1 },
   pill: {
     ...StyleSheet.absoluteFill,
     backgroundColor: c.mint,
