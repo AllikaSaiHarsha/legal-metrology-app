@@ -12,10 +12,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Observation, RecordDetail } from "../../services/rounds-api";
-import { accessHeaders, evidenceUrl } from "../../services/rounds-api";
+import { loadEvidence } from "../../services/rounds-api";
 import { Icon, Round, Tap, c, s } from "./Kit";
 
-type Source = { uri: string; headers?: Record<string, string> };
 type Size = { width: number; height: number };
 export function fitted(view: Size, photo: Size) {
   if (!photo.height || !photo.width || !view.width || !view.height) return { width: 0, height: 0 };
@@ -232,12 +231,34 @@ export function Viewer({
   const [full, setFull] = useState(false);
   const [boxes, setBoxes] = useState(true);
   const { width, height } = useWindowDimensions();
-  const source: Source | undefined = uri
-    ? privatePhoto
-      ? { uri: evidenceUrl(uri), headers: accessHeaders() }
-      : { uri }
-    : undefined;
-  const props = { alt: label, source, boxes: boxes ? observations : [], highlight, onRetry, dimensions };
+  const [attempt, setAttempt] = useState(0);
+  const [photo, setPhoto] = useState<{ path: string; attempt: number; data?: string }>();
+  const path = privatePhoto ? uri : undefined;
+  React.useEffect(() => {
+    setPhoto(undefined);
+    if (!path) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void loadEvidence(path, signal).then(
+      (data) => { if (!signal.aborted) setPhoto({ path, attempt, data }); },
+      () => { if (!signal.aborted) setPhoto({ path, attempt }); },
+    );
+    return () => controller.abort();
+  }, [path, attempt]);
+
+  // Share one in-memory photo with the zoom modal. A late response must never
+  // appear under the next panel's label or bounding boxes.
+  const active = photo?.path === path && photo?.attempt === attempt ? photo : undefined;
+  const pending = loading || (!!path && !active);
+  const preview = privatePhoto ? active?.data : uri;
+  const props = {
+    alt: label,
+    source: preview ? { uri: preview } : undefined,
+    boxes: boxes ? observations : [],
+    highlight,
+    onRetry: path ? () => setAttempt((n) => n + 1) : onRetry,
+    dimensions,
+  };
   const controls = (
     <View style={[s.between, { padding: 9, gap: 8 }]}>
       <View style={[s.row, { gap: 6 }]}>
@@ -289,7 +310,7 @@ export function Viewer({
           dark
           icon={full ? "x" : "maximize-2"}
           label={full ? "Close photo" : "Zoom photo"}
-          disabled={!full && (loading || !uri)}
+          disabled={!full && (pending || !preview)}
           onPress={() => setFull((v) => !v)}
         />
       </View>
@@ -298,7 +319,7 @@ export function Viewer({
   return (
     <View style={{ borderRadius: 20, overflow: "hidden", backgroundColor: c.black }}>
       <View style={{ height: compact ? 190 : Math.max(190, Math.min(335, height * 0.33)), paddingTop: 8 }}>
-        {loading ? (
+        {pending ? (
           <ActivityIndicator style={{ flex: 1 }} color={c.white} accessibilityLabel="Loading photo" />
         ) : (
           <Canvas key={id} {...props} />
@@ -309,7 +330,7 @@ export function Viewer({
         <Modal visible animationType="fade" onRequestClose={() => setFull(false)}>
           <SafeAreaView style={{ flex: 1, backgroundColor: c.black }}>
             {controls}
-            {loading ? (
+            {pending ? (
               <ActivityIndicator color={c.white} style={{ flex: 1 }} />
             ) : (
               <Canvas full key={id} {...props} />

@@ -381,6 +381,8 @@ export function Scorecard({ record, editable, onChange, onRetake, online }: Deta
   const feel = useFeedback();
   const panel = record.panels[active];
   const assessment = record.assessment;
+  const analysisUnavailable = record.analysisState === "failed" && !!assessment?.provisional &&
+    assessment.fields.every((field) => field.outcome === "needs_review" || field.outcome === "not_applicable");
   const busy = ["queued", "running", "waiting_upload"].includes(record.analysisState);
   const canEdit = editable && !busy && !saving && online;
   function select(f: Declaration) {
@@ -465,13 +467,15 @@ export function Scorecard({ record, editable, onChange, onRetake, online }: Deta
               <View style={s.grow}>
                 <Text style={s.heading}>Rule 6 scorecard</Text>
                 <Text style={s.caption}>
-                  {assessment.provisional
+                  {analysisUnavailable
+                    ? "Analysis unavailable · readings need review"
+                    : assessment.provisional
                     ? "Provisional · check missing readings"
                     : assessment.fields.length + " declarations"}
                 </Text>
               </View>
               <Text style={[s.num, { fontSize: 28 }]}>
-                {assessment.score === null ? "—" : assessment.score + "%"}
+                {analysisUnavailable || assessment.score === null ? "—" : assessment.score + "%"}
               </Text>
             </View>
             <View style={[s.row, { flexWrap: "wrap", gap: 7 }]}>

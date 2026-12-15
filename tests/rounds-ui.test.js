@@ -6,15 +6,15 @@ import { Scanner, Scorecard } from "../components/rounds/Scanner";
 import { Home, Profile, Settings } from "../components/rounds/Overview";
 import { InteractionProvider, feedback } from "../components/rounds/Kit";
 import { Dock } from "../components/rounds/Navigation";
-import { clampView, fitted } from "../components/rounds/Evidence";
-import { api } from "../services/rounds-api";
+import { clampView, fitted, Viewer } from "../components/rounds/Evidence";
+import { api, loadEvidence } from "../services/rounds-api";
 import { photoPreview } from "../services/rounds-outbox";
 
 jest.mock("../services/rounds-api", () => ({
   api: jest.fn(),
   demoEnabled: false,
   evidenceUrl: (v) => v,
-  accessHeaders: () => ({}),
+  loadEvidence: jest.fn(),
 }));
 jest.mock("../services/rounds-outbox", () => ({ photoPreview: jest.fn() }));
 jest.mock("@expo/vector-icons/Feather", () => () => null);
@@ -225,4 +225,42 @@ test("an unclear reading is never approved by opening its sheet, and a reason is
   rerender(h(Scorecard, { record, editable: false, online: true }));
   press("MRP, Needs review");
   expect(screen.queryByLabelText("Save review")).toBeNull();
+});
+
+test("private photo retry and switching panels discard stale downloads", async () => {
+  let late;
+  const panel = (id) => h(Viewer, { id, label: id, uri: "/uploads/" + id + ".jpg", privatePhoto: true });
+  loadEvidence.mockRejectedValueOnce(new Error("offline"))
+    .mockReturnValueOnce(new Promise(resolve => { late = resolve; }))
+    .mockResolvedValueOnce("data:image/jpeg;base64,Yg==");
+  const { rerender } = render(panel("Front"));
+  await waitFor(() => expect(screen.getByText("Photo unavailable")).toBeTruthy());
+  press("Retry preview");
+  expect(loadEvidence).toHaveBeenCalledTimes(2);
+  rerender(panel("Back"));
+  expect(loadEvidence.mock.calls[1][1].aborted).toBe(true);
+  await act(async () => late("data:image/jpeg;base64,YQ=="));
+  expect(screen.getByLabelText("Zoom photo")).toBeEnabled();
+  expect(screen.queryByText("Photo unavailable")).toBeNull();
+  expect(loadEvidence.mock.calls[2][0]).toBe("/uploads/Back.jpg");
+});
+
+test("a technical processing failure is distinct from a zero compliance result", () => {
+  const record = {
+    id: "record", date, inspector: user.name, status: "in-progress", product: { name: "Tea" },
+    panels: [], analysisState: "failed",
+    assessment: {
+      fields: [{ id: "mrp", label: "MRP", outcome: "needs_review", observations: [] }],
+      score: 0, provisional: true, counts: { needs_review: 1, passed: 0, failed: 0, not_applicable: 0 },
+    },
+  };
+  const ui = (record) => h(Scorecard, { record, editable: false, online: true });
+  const { rerender } = render(ui(record));
+  expect(screen.getByText(/Analysis unavailable/)).toBeTruthy();
+  expect(screen.queryByText("0%")).toBeNull();
+  rerender(ui({ ...record, analysisState: "complete", assessment: {
+    ...record.assessment, provisional: false, counts: { needs_review: 0, passed: 0, failed: 1, not_applicable: 0 },
+    fields: [{ ...record.assessment.fields[0], outcome: "failed" }],
+  }}));
+  expect(screen.getByText("0%")).toBeTruthy();
 });

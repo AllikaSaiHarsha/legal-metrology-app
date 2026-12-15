@@ -1,3 +1,4 @@
+import { fromByteArray } from "base64-js";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
@@ -102,24 +103,51 @@ async function refresh() {
  }
  await refreshWork;
 }
-export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+async function authenticated<T>(request: (token: string) => Promise<T>): Promise<T> {
  if (!session) throw new ApiError(401, "Sign in to continue");
  const version = generation;
  if (new Date(session.accessExpiresAt).getTime() - Date.now() < 10000) await refresh();
  if (version !== generation || !session) throw invalidSession();
  const key = session.accessToken;
  try {
-  const result = await raw<T>(path, method, body, key);
+  const result = await request(key);
   if (version !== generation) throw invalidSession();
   return result;
  } catch (error) {
   if (version !== generation || !(error instanceof ApiError) || error.status !== 401) throw error;
   if (session?.accessToken === key) await refresh();
   if (version !== generation || !session) throw invalidSession();
-  const result = await raw<T>(path, method, body, session.accessToken);
+  const result = await request(session.accessToken);
   if (version !== generation) throw invalidSession();
   return result;
  }
+}
+
+export function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+ return authenticated(token => raw<T>(path, method, body, token));
+}
+
+// Use the same authenticated transport as inspection details. Native image loaders
+// can drop authorization headers and cannot participate in session renewal.
+export function loadEvidence(path: string, signal?: AbortSignal): Promise<string> {
+ if (!/^\/api\/v2\/inspections\/[\w-]+\/evidence\/[\w-]+$/.test(path) &&
+     !/^\/uploads\/[\w.-]+$/.test(path)) {
+  return Promise.reject(new ApiError(400, "Invalid evidence path"));
+ }
+ return authenticated(async token => {
+  const response = await fetch(origin + path, {
+   headers: { Authorization: "Bearer " + token, Accept: "image/jpeg, image/png, image/webp" },
+   signal, redirect: "error", cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(response.status, "Cannot load this photo.");
+  const mime = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (!mime || !["image/jpeg", "image/png", "image/webp"].includes(mime)) {
+   throw new ApiError(415, "Unsupported photo format.");
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!bytes.length) throw new ApiError(422, "Photo is empty.");
+  return "data:" + mime + ";base64," + fromByteArray(bytes);
+ });
 }
 
 // Refresh identity on reconnect, foreground and explicit refresh. Offline work
@@ -136,7 +164,6 @@ export async function refreshOfficer() {
  return profile;
 }
 export const account = () => session?.user;
-export const accessHeaders = () => ({ Authorization: "Bearer " + (session?.accessToken || "") });
 export const evidenceUrl = (path: string) => origin + path;
 export const demoEnabled = process.env.EXPO_PUBLIC_ROUNDS_DEMO === "1";
 
