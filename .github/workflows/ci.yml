@@ -2,9 +2,9 @@ name: Mobile App CI
 
 on:
   push:
-    branches: [ main, 'codex/rounds-redesign' ]
+    branches: [main]
   pull_request:
-    branches: [ main, 'codex/rounds-redesign' ]
+    branches: [main]
 
 jobs:
   typecheck:

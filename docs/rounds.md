@@ -1,5 +1,13 @@
 # LegalMetrics Rounds for field officers
 
+## Android builds from main
+
+CI checks every pull request targeting `main` and every push to it. The Android preview workflow automatically builds an APK for matching app changes on `main`. Include `[skip apk]` in the final merge message to run CI without either APK build.
+
+To build a production APK, run **Android production APK** manually from `main`. Pushes that change the production workflow or its build scripts can also opt in with `[production apk]`. The resulting unsigned artifact is retained for one day for offline signing. These workflows do not publish OTA updates or upload builds to a store.
+
+## Workspace setup
+
 [Preview the mobile screens and review the controls](mobile-ui.md).
 
 Set `EXPO_PUBLIC_WEB_API_URL` to the Next.js origin in the environment. A physical device needs reachable web and evidence endpoints. Android emulator localhost access can use `adb reverse` for each local service port or a configured test hostname. The mobile app uses the same officer account as web.

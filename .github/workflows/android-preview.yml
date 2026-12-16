@@ -3,7 +3,7 @@ name: Android preview APK
 on:
   workflow_dispatch:
   push:
-    branches: ["codex/rounds-redesign"]
+    branches: [main]
     paths:
       - ".github/workflows/android-preview.yml"
       - "scripts/android-preview/**"
@@ -26,7 +26,11 @@ concurrency:
 
 jobs:
   preview:
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[production apk]')
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (!contains(github.event.head_commit.message, '[skip apk]') &&
+        !contains(github.event.head_commit.message, '[production apk]')))
     name: Build standalone ARM64 preview
     runs-on: ubuntu-latest
     timeout-minutes: 55

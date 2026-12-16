@@ -3,7 +3,7 @@ name: Android production APK
 on:
   workflow_dispatch:
   push:
-    branches: ["codex/rounds-redesign"]
+    branches: [main]
     paths:
       - ".github/workflows/android-production.yml"
       - "scripts/android-production/**"
@@ -17,7 +17,11 @@ concurrency:
 
 jobs:
   compile:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[production apk]')
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (!contains(github.event.head_commit.message, '[skip apk]') &&
+        contains(github.event.head_commit.message, '[production apk]')))
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
