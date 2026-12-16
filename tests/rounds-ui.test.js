@@ -1,7 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
-import * as Updates from "expo-updates";
 import { Alert } from "react-native";
 import { Scanner, Scorecard } from "../components/rounds/Scanner";
 import { Home, Login, Profile, Settings } from "../components/rounds/Overview";
@@ -20,11 +19,6 @@ jest.mock("../services/rounds-api", () => ({
 jest.mock("../services/local-preview", () => ({ previewOwner: { id: "offline", teamId: "preview" } }));
 jest.mock("../services/rounds-outbox", () => ({ photoPreview: jest.fn() }));
 jest.mock("@expo/vector-icons/Feather", () => () => null);
-jest.mock("expo-updates", () => ({
-  isEnabled: true,
-  get isEmbeddedLaunch() { return true; },
-  updateId: "00000000-0000-4000-8000-000000a2bc34",
-}));
 jest.mock("expo-haptics", () => ({
   selectionAsync: jest.fn(async () => {}),
   impactAsync: jest.fn(async () => {}),
@@ -44,18 +38,6 @@ const sync = { online: false, waiting: [draft], syncing: false, sync: jest.fn(),
 beforeEach(() => jest.clearAllMocks());
 afterEach(() => jest.restoreAllMocks());
 jest.setTimeout(60000);
-
-test("only a running OTA shows its identifier on Profile and sign-in", () => {
-  const profile = () => h(Profile, { ...sync, user, visitCount: 0 });
-  const { rerender, unmount } = render(profile());
-  expect(screen.queryByText(/OTA active/)).toBeNull();
-  jest.spyOn(Updates, "isEmbeddedLaunch", "get").mockReturnValue(false);
-  rerender(profile());
-  expect(screen.getByText("OTA active · A2BC34")).toBeTruthy();
-  unmount();
-  render(h(Login, { initialWorkspace: "", email: "", password: "", busy: false, error: "" }));
-  expect(screen.getByText("OTA active · A2BC34")).toBeTruthy();
-});
 
 test("the dock keeps Profile active in Settings and respects the haptics switch", () => {
   const onSelect = jest.fn();

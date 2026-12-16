@@ -11,7 +11,6 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as Updates from "expo-updates";
 import { Dashboard, Officer, Summary, demoEnabled } from "../../services/rounds-api";
 import { previewOwner } from "../../services/local-preview";
 import { Draft } from "../../services/rounds-outbox";
@@ -37,15 +36,6 @@ import {
   type IconName,
 } from "./Kit";
 import { Avatar, Mark } from "./Navigation";
-
-function UpdateBadge() {
-  if (!Updates.isEnabled || Updates.isEmbeddedLaunch || !Updates.updateId) return null;
-  return (
-    <View style={{ alignSelf: "center" }}>
-      <Pill tone="success" text={`OTA active · ${Updates.updateId.slice(-6).toUpperCase()}`} />
-    </View>
-  );
-}
 
 export function Login({
   initialWorkspace,
@@ -182,7 +172,6 @@ export function Login({
             <Icon name="lock" size={14} color={c.muted} />
             <Text style={[s.caption, { flexShrink: 1 }]}>Your drafts stay encrypted on this device.</Text>
           </View>
-          <UpdateBadge />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -554,7 +543,6 @@ export function Profile({
         <View>
           <Pill tone="success" text={user.role === "admin" ? "Administrator" : "Inspector"} />
         </View>
-        <UpdateBadge />
       </Card>
       <Card plain>
         <Item
