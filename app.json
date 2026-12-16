@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "legal-metrology-app",
+    "name": "LegalMetrics",
     "slug": "legal-metrology-app",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,10 +11,10 @@
     },
     "android": {
       "package": "com.legalmetrology.app",
+      "versionCode": 2,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#103E31",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false
@@ -33,6 +33,20 @@
         "projectId": "ae89f6ad-0585-4ade-ad72-a8d21b5bd247"
       }
     },
-    "owner": "harsha0s-team"
+    "owner": "harsha0s-team",
+    "plugins": [
+      "expo-secure-store",
+      "expo-background-task",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow LegalMetrics to access package photos.",
+          "savePhotosPermission": "Allow LegalMetrics to save package photos you choose.",
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ]
+    ]
   }
 }

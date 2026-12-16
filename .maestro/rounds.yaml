@@ -1,0 +1,25 @@
+appId: com.legalmetrology.app
+---
+- launchApp
+- assertVisible: "LegalMetrics"
+- runFlow:
+    when:
+      visible: "Officer email"
+    commands:
+      - tapOn: "Officer email"
+      - inputText: "${ROUNDS_TEST_EMAIL}"
+      - tapOn: "Password"
+      - inputText: "${ROUNDS_TEST_PASSWORD}"
+      - hideKeyboard
+      - tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Inspection overview"
+    timeout: 10000
+- tapOn: "Scan"
+- assertVisible: "Standalone inspection"
+- assertVisible: "Camera"
+- assertVisible: "Gallery"
+- tapOn: "Visits"
+- assertVisible: "Assigned visits"
+- tapOn: "History"
+- assertVisible: "Past scans"

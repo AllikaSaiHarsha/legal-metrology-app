@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
+import { account } from '../services/rounds-api';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { DrawerContentScrollView, DrawerItemList } from '@react-navigation/drawer';
 import { Feather, Ionicons } from '@expo/vector-icons';
 
@@ -9,14 +10,10 @@ export default function CustomDrawerContent(props: any) {
       {/* Profile Header */}
       <View style={styles.header}>
         <View style={styles.avatarContainer}>
-          <Image 
-            source={{ uri: 'https://api.dicebear.com/7.x/avataaars/png?seed=Inspector' }} 
-            style={styles.avatar} 
-          />
+          <Feather name="user" size={28} color="#125940" />
         </View>
-        <Text style={styles.name}>Inspector Rajesh</Text>
-        <Text style={styles.role}>Legal Metrology Officer</Text>
-        <Text style={styles.badge}>Region: MH-04</Text>
+        <Text style={styles.name}>{account()?.name || account()?.email}</Text>
+        <Text style={styles.role}>{account()?.role}</Text>
       </View>
 
       <View style={styles.divider} />

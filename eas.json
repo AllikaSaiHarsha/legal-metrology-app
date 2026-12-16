@@ -17,7 +17,12 @@
       "channel": "preview"
     },
     "production": {
-      "channel": "production"
+      "channel": "production",
+      "environment": "production",
+      "env": {
+        "ROUNDS_CHECK_PRODUCTION": "1",
+        "EXPO_PUBLIC_ROUNDS_DEMO": "0"
+      }
     }
   },
   "submit": {

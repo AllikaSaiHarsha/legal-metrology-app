@@ -44,3 +44,9 @@ CLAUDE.md
 # generated native folders
 /ios
 /android
+credentials.json
+/credentials/
+*.keystore
+*.apk
+*.aab
+*.idsig

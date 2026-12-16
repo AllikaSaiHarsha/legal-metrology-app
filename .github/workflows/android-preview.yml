@@ -1,0 +1,99 @@
+name: Android preview APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-preview.yml"
+      - "scripts/android-preview/**"
+      - "screens/**"
+      - "components/**"
+      - "services/**"
+      - "assets/**"
+      - "App.tsx"
+      - "index.ts"
+      - "app.json"
+      - "app.config.js"
+      - "package*.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (!contains(github.event.head_commit.message, '[skip apk]') &&
+        !contains(github.event.head_commit.message, '[production apk]')))
+    name: Build standalone ARM64 preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_ROUNDS_ANDROID_PREVIEW: "1"
+      EXPO_PUBLIC_WEB_API_URL: ${{ vars.ROUNDS_PREVIEW_ORIGIN || 'https://legalmetrics-rounds-harsha.vercel.app' }}
+      EXPO_PUBLIC_ROUNDS_DEMO: "0"
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Install pinned dependencies
+        run: npm ci --include=dev
+      - name: Configure the isolated preview in the runner checkout
+        run: |
+          node scripts/android-preview/configure.cjs
+          npm run typecheck
+          npx expo prebuild --platform android --no-install
+      - name: Compile the APK with the JS bundle included
+        working-directory: android
+        run: |
+          bash ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a \
+            "-Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1536m -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.parallel=false --no-daemon --max-workers=2 --build-cache --console=plain
+      - name: Verify package, bundle and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          apk="LegalMetrics-Preview-${GITHUB_SHA:0:7}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          "$bin/apksigner" verify --verbose "$apk"
+          "$bin/aapt" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
+          grep -F "name='com.legalmetrology.roundspreview'" "$RUNNER_TEMP/package.txt"
+          grep -F "android.permission.CAMERA" "$RUNNER_TEMP/package.txt"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/package.txt"
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/package.txt"; then exit 1; fi
+          "$bin/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -F "expo.modules.updates.EXPO_UPDATE_URL" "$RUNNER_TEMP/manifest.txt"
+          grep -F "rounds-preview" "$RUNNER_TEMP/manifest.txt"
+          python scripts/android-preview/check.py "$apk"
+          sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+      - name: Save installable APK
+        uses: actions/upload-artifact@v7
+        id: apk
+        with:
+          path: ${{ env.APK }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Show download link
+        run: echo '[Download LegalMetrics Preview](${{ steps.apk.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"
