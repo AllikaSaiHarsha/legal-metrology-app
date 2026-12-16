@@ -1,5 +1,7 @@
 # LegalMetrics on mobile
 
+[Field guide](rounds.md) · [Offline verification](rounds.md#android-offline-verification) · [Release checklist](releases.md)
+
 These images show the React Native screens rendered through React Native Web at 390 × 844 with fictional data, a local label fixture and stand-ins for the network and device APIs. They contain no officer records or phone photographs.
 
 | Home | Inspect a label | Profile |
@@ -21,6 +23,20 @@ These images show the React Native screens rendered through React Native Web at 
 - Choose a declaration in a synchronized inspection. The review sheet follows the evidence panel. An uncertain reading stays uncertain until you change the outcome. Enter a reason to save a review.
 - Use **Profile → Settings** for haptics, sound, gallery copies and update checks. Selection, camera and notification feedback respect the haptics switch. A gallery copy is outside the encrypted queue.
 - From **Visits**, open a stop and start a scan. Use the back button to return to the stop. Standalone scans are always available from Home.
+
+## Visual acceptance checks
+
+| Surface | What to verify on a phone |
+| --- | --- |
+| Header and tabs | Respect the top inset and system gesture area. The active tab stays rounded. Scan remains reachable with large text. A second tap must leave the tab usable. |
+| Home and recent inspections | Long products wrap without covering status. An empty list explains how to start. The most recent receipt refreshes visible History. |
+| Evidence | Switch between portrait and landscape labels. Recenter after zooming. Each highlight must stay on its own photo. A missing source must remain explicit. |
+| Review | Check the keyboard with a long reason. Read-only users can see the source without edit actions. Retry an unavailable panel separately. |
+| Visits | Match saved stop order, location and submitted package count. Reopen the list after turning connectivity off. |
+| Profile and Settings | Compare account details with the web account. Toggle haptics, sound and gallery copies individually. Relaunch and confirm the preferences. |
+| Accessibility | Check TalkBack or VoiceOver labels, focus order, reduced motion, enlarged text and status text without relying on color. |
+
+For fresh screenshots use a sample workspace, hide address and account details, and label each image with its platform and viewport. Capture offline, error and empty states alongside the happy path.
 
 ## Brand assets
 
